@@ -69,3 +69,36 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   (flip before turn), the steps list, that running twice gives the same
   result and that the base image is never modified. API tests check sizes,
   reset of the parameters and the readable error message.
+
+3.2 Rotation by any angle, background color, canvas size  [minimum]
+--------------------------------------------------------------------
+- Angle in degrees, -360..360, positive = clockwise (the same direction as
+  the 90/180/270 turns; OpenCV itself turns counterclockwise for positive
+  angles, so the angle is passed with a minus sign).
+- cv2.getRotationMatrix2D(center, -angle, 1.0) + cv2.warpAffine with
+  INTER_LINEAR (smooth edges at low cost; nearest neighbour leaves jagged
+  edges, cubic is slower and overshoots), BORDER_CONSTANT and the chosen
+  background color as borderValue.
+- Center = ((w - 1) / 2, (h - 1) / 2), the middle of the pixel grid. With
+  (w / 2, h / 2) a turn by 180 degrees would move the image by one pixel.
+- Canvas "same": output has the input size, rotated-out corners are cut off.
+  Canvas "expanded": output = bounding box of the rotated image,
+  W = ceil(w|cos a| + h|sin a|), H = ceil(w|sin a| + h|cos a|), and the
+  translation column of the matrix is shifted by ((W - w) / 2, (H - h) / 2)
+  so the image stays centered. The sum is rounded to 6 digits before ceil,
+  because cos(90 deg) in floating point is 6e-17, not 0, and a plain ceil
+  would give 421 x 641 instead of 420 x 640.
+- Rotation sizes for the 640x420 test image:
+    angle  30, canvas same     -> 640 x 420
+    angle  30, canvas expanded -> 765 x 684
+    angle  45, canvas expanded -> 750 x 750
+    angle  90, canvas expanded -> 420 x 640
+- Background color: chosen with the browser color picker ("#rrggbb", RGB),
+  converted to BGR for OpenCV. For a 4-channel image alpha 255 is added
+  (opaque background); for a 1-channel image the color is converted to gray
+  with the same BT.601 weights as the grayscale operation.
+- Tests: sizes above; angle 0 returns an exact copy; rotate(90, expanded)
+  gives exactly the same pixels as cv2.rotate by 90; on a 20x20 white square
+  turned by 45 degrees the corners have the background color and the center
+  stays white, the expanded canvas is 29x29; background value for 1, 3 and 4
+  channels; invalid colors ("red", "#12345") and angle 361 are rejected.
