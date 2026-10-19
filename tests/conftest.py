@@ -16,6 +16,12 @@ def sample_image_path() -> Path:
 
 
 @pytest.fixture
+def grid_image_path() -> Path:
+    """P02 package image: 640x420 RGB grid with thin lines, for interpolation tests."""
+    return SAMPLES_DIR / "siatka_linie.png"
+
+
+@pytest.fixture
 def sample_video_path() -> Path:
     """Course starter video: MJPEG AVI, 640x360, 15 fps, 195 frames."""
     return SAMPLES_DIR / "ruch_testowy.avi"

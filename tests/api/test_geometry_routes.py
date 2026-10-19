@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import cv2
+import numpy as np
 from fastapi.testclient import TestClient
 
 
@@ -132,3 +134,49 @@ def test_reset_removes_roi(client: TestClient, sample_image_path: Path) -> None:
 
     assert response.json()["width"] == 640
     assert client.get("/api/geometry/params").json()["roi"] is None
+
+
+def test_interpolation_comparison_returns_png_of_target_size(
+    client: TestClient, grid_image_path: Path
+) -> None:
+    load_sample(client, grid_image_path)
+
+    for method in ("nearest", "linear", "area"):
+        response = client.get(f"/api/geometry/interpolation/{method}?width=213&height=140")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
+        image = cv2.imdecode(np.frombuffer(response.content, np.uint8), cv2.IMREAD_UNCHANGED)
+        assert image.shape[:2] == (140, 213)
+
+
+def test_interpolation_comparison_uses_base_not_result(
+    client: TestClient, grid_image_path: Path
+) -> None:
+    load_sample(client, grid_image_path)
+    client.post("/api/geometry/apply", json={"quarter_turn": 90})
+
+    response = client.get("/api/geometry/interpolation/area?width=640&height=420")
+
+    image = cv2.imdecode(np.frombuffer(response.content, np.uint8), cv2.IMREAD_UNCHANGED)
+    assert image.shape[:2] == (420, 640)  # same size as base: no scaling, no turn
+
+
+def test_interpolation_comparison_checks_limits(client: TestClient, grid_image_path: Path) -> None:
+    load_sample(client, grid_image_path)
+
+    response = client.get("/api/geometry/interpolation/linear?width=9000&height=100")
+
+    assert response.status_code == 400
+    assert "limit" in response.json()["detail"]
+
+
+def test_interpolation_comparison_rejects_zero_size(
+    client: TestClient, grid_image_path: Path
+) -> None:
+    load_sample(client, grid_image_path)
+
+    response = client.get("/api/geometry/interpolation/linear?width=0&height=100")
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("width:")

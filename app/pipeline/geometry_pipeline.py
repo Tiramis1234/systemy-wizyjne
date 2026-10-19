@@ -120,6 +120,14 @@ def check_limits(width: int, height: int) -> None:
     check_output_size(width, height, settings.MAX_OUTPUT_SIDE, settings.MAX_OUTPUT_PIXELS)
 
 
+def scale_within_limits(
+    image: np.ndarray, width: int, height: int, interpolation: Interpolation
+) -> np.ndarray:
+    """Scale to width x height, refusing a size over the limits before scaling."""
+    check_limits(width, height)
+    return scale(image, width, height, interpolation)
+
+
 def make_step(name: str, image: np.ndarray) -> Step:
     height, width = image.shape[:2]
     return Step(name=name, width=width, height=height)
@@ -160,8 +168,7 @@ def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
             params.scale.width,
             params.scale.height,
         )
-        check_limits(new_width, new_height)
-        image = scale(image, new_width, new_height, params.scale.interpolation)
+        image = scale_within_limits(image, new_width, new_height, params.scale.interpolation)
         steps.append(make_step("scale", image))
 
     if params.translation.dx != 0 or params.translation.dy != 0:

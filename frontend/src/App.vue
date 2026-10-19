@@ -6,6 +6,7 @@ import ComparePanel from './components/ComparePanel.vue'
 import GeometryControls from './components/GeometryControls.vue'
 import ImageSourceControls from './components/ImageSourceControls.vue'
 import ImageViewer from './components/ImageViewer.vue'
+import InterpolationPanel from './components/InterpolationPanel.vue'
 import MessageBar from './components/MessageBar.vue'
 import PipelineSteps from './components/PipelineSteps.vue'
 import ResultControls from './components/ResultControls.vue'
@@ -200,6 +201,13 @@ onMounted(() =>
       />
     </div>
     <PipelineSteps :input="inputInfo" :steps="steps" />
+
+    <InterpolationPanel
+      :disabled="!inputInfo"
+      :input="inputInfo"
+      @error="showError"
+      @info="showInfo"
+    />
 
     <ComparePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
   </main>
