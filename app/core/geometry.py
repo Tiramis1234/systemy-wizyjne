@@ -1,13 +1,18 @@
 """Geometric transformations: flips and rotations.
 
 Pure functions working on numpy arrays. Each returns a new image and never
-modifies its input.
+modifies its input. Background colors are given in BGR, like OpenCV images.
 """
 
+import math
 from enum import IntEnum, StrEnum
 
 import cv2
 import numpy as np
+
+from app.core.operations import to_grayscale
+
+BGR = tuple[int, int, int]
 
 
 class FlipMode(StrEnum):
@@ -54,3 +59,73 @@ def rotate_quarter(image: np.ndarray, turn: QuarterTurn) -> np.ndarray:
     if turn == QuarterTurn.NONE:
         return image.copy()
     return cv2.rotate(image, ROTATE_CODES[turn])
+
+
+class CanvasMode(StrEnum):
+    SAME = "same"  # output has the input size; rotated-out corners are cut off
+    EXPANDED = "expanded"  # output grows so the whole rotated image fits
+
+
+# Bilinear interpolation for rotation by any angle: smooth edges at a low cost.
+# Nearest neighbour would leave jagged edges; cubic is slower and adds overshoot.
+ROTATION_INTERPOLATION = cv2.INTER_LINEAR
+
+# Digits kept before rounding a computed size up. cos(90 deg) in floating point
+# is 6e-17, not 0, so 420 * sin(90) + 640 * cos(90) = 420.00000000000006 and a
+# plain ceil would give 421. Rounding to 6 digits first removes that noise.
+SIZE_DECIMALS = 6
+
+
+def border_value(background: BGR, channels: int) -> tuple[int, ...]:
+    """Background color in the format of the image it fills."""
+    if channels == 1:
+        # The same luminance weights as the grayscale operation.
+        pixel = np.array([[background]], dtype=np.uint8)
+        return (int(to_grayscale(pixel)[0, 0]),)
+    if channels == 4:
+        return (*background, 255)  # alpha 255: an opaque background
+    return background
+
+
+def channel_count(image: np.ndarray) -> int:
+    return 1 if image.ndim == 2 else image.shape[2]
+
+
+def rotated_size(width: int, height: int, angle: float, canvas: CanvasMode) -> tuple[int, int]:
+    """(width, height) of the result of rotate(), computed without rotating."""
+    if canvas == CanvasMode.SAME:
+        return width, height
+    cos = abs(math.cos(math.radians(angle)))
+    sin = abs(math.sin(math.radians(angle)))
+    # Bounding box of the rotated rectangle, rounded up so no corner is cut off.
+    new_width = math.ceil(round(width * cos + height * sin, SIZE_DECIMALS))
+    new_height = math.ceil(round(width * sin + height * cos, SIZE_DECIMALS))
+    return new_width, new_height
+
+
+def rotate(image: np.ndarray, angle: float, canvas: CanvasMode, background: BGR) -> np.ndarray:
+    """Rotate clockwise by angle degrees around the image center."""
+    if angle == 0:
+        return image.copy()
+    height, width = image.shape[:2]
+    # Center of the middle pixel; with (width / 2, height / 2) a turn by 180
+    # degrees would shift the image by one pixel.
+    center = ((width - 1) / 2, (height - 1) / 2)
+    # OpenCV turns counterclockwise for positive angles; the minus makes positive
+    # angles clockwise, the same direction as the 90/180/270 turns.
+    matrix = cv2.getRotationMatrix2D(center, -angle, 1.0)
+
+    new_width, new_height = rotated_size(width, height, angle, canvas)
+    # On a bigger canvas the rotated image is moved so its center lands on the
+    # new center (the last matrix column is the translation).
+    matrix[0, 2] += (new_width - width) / 2
+    matrix[1, 2] += (new_height - height) / 2
+
+    return cv2.warpAffine(
+        image,
+        matrix,
+        (new_width, new_height),
+        flags=ROTATION_INTERPOLATION,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=border_value(background, channel_count(image)),
+    )

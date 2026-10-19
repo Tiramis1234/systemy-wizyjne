@@ -12,6 +12,10 @@ const flipModes = [
   { value: 'both', label: 'Both' },
 ]
 const quarterTurns = [0, 90, 180, 270]
+const canvasModes = [
+  { value: 'same', label: 'input size (corners cut off)' },
+  { value: 'expanded', label: 'expanded (whole image fits)' },
+]
 </script>
 
 <template>
@@ -31,6 +35,30 @@ const quarterTurns = [0, 90, 180, 270]
         <option v-for="turn in quarterTurns" :key="turn" :value="turn">{{ turn }}°</option>
       </select>
     </label>
+    <label>
+      Rotate by angle (° clockwise)
+      <input v-model.number="params.rotation.angle" type="range" min="-360" max="360" step="1" />
+      <input
+        v-model.number="params.rotation.angle"
+        type="number"
+        min="-360"
+        max="360"
+        step="0.5"
+        class="number"
+      />
+    </label>
+    <label>
+      Canvas
+      <select v-model="params.rotation.canvas">
+        <option v-for="mode in canvasModes" :key="mode.value" :value="mode.value">
+          {{ mode.label }}
+        </option>
+      </select>
+    </label>
+    <label>
+      Background
+      <input v-model="params.background" type="color" />
+    </label>
     <label class="check">
       <input v-model="params.grayscale" type="checkbox" />
       Grayscale (last step)
@@ -47,6 +75,9 @@ const quarterTurns = [0, 90, 180, 270]
   border: 1px solid #d0d7de;
   border-radius: 6px;
   margin: 0;
+}
+.number {
+  width: 6em;
 }
 label {
   display: flex;

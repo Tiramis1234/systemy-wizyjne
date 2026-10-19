@@ -1,7 +1,9 @@
 import numpy as np
+import pytest
+from pydantic import ValidationError
 
-from app.core.geometry import FlipMode, QuarterTurn
-from app.pipeline.geometry_pipeline import GeometryParams, run_pipeline
+from app.core.geometry import CanvasMode, FlipMode, QuarterTurn
+from app.pipeline.geometry_pipeline import GeometryParams, RotationParams, hex_to_bgr, run_pipeline
 
 
 def make_image() -> np.ndarray:
@@ -68,3 +70,30 @@ def test_run_pipeline_does_not_modify_base() -> None:
     run_pipeline(base, GeometryParams(flip=FlipMode.BOTH, quarter_turn=QuarterTurn.CW_180))
 
     np.testing.assert_array_equal(base, make_image())
+
+
+def test_rotation_step_uses_background_color() -> None:
+    params = GeometryParams(
+        rotation=RotationParams(angle=45, canvas=CanvasMode.EXPANDED), background="#ff0000"
+    )
+
+    result = run_pipeline(np.full((20, 20, 3), 255, dtype=np.uint8), params)
+
+    assert result.steps[0].name == "rotation"
+    assert (result.steps[0].width, result.steps[0].height) == (29, 29)
+    assert tuple(result.image[0, 0]) == (0, 0, 255)  # red in BGR
+
+
+def test_hex_to_bgr_reverses_channel_order() -> None:
+    assert hex_to_bgr("#102030") == (0x30, 0x20, 0x10)
+
+
+@pytest.mark.parametrize("color", ["red", "#12345", "#gggggg"])
+def test_invalid_background_is_rejected(color: str) -> None:
+    with pytest.raises(ValidationError):
+        GeometryParams(background=color)
+
+
+def test_angle_outside_range_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        RotationParams(angle=361)

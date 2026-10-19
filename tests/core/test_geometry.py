@@ -1,7 +1,16 @@
 import numpy as np
 import pytest
 
-from app.core.geometry import FlipMode, QuarterTurn, flip, rotate_quarter
+from app.core.geometry import (
+    CanvasMode,
+    FlipMode,
+    QuarterTurn,
+    border_value,
+    flip,
+    rotate,
+    rotate_quarter,
+    rotated_size,
+)
 
 # Synthetic test image: 4 rows x 6 columns, black, with one white marker pixel
 # in the top-left corner. Every transformation moves the marker to a corner we
@@ -64,3 +73,82 @@ def test_flip_does_not_modify_input() -> None:
     flip(image, FlipMode.BOTH)
 
     np.testing.assert_array_equal(image, make_marked_image())
+
+
+RED_BGR = (0, 0, 255)
+
+
+@pytest.mark.parametrize(
+    ("angle", "canvas", "expected"),
+    [
+        (30, CanvasMode.SAME, (640, 420)),
+        # 640*cos30 + 420*sin30 = 764.3 -> 765; 640*sin30 + 420*cos30 = 683.7 -> 684
+        (30, CanvasMode.EXPANDED, (765, 684)),
+        (-30, CanvasMode.EXPANDED, (765, 684)),
+        # Exactly 90 degrees must give 420 x 640, not 421 x 641 from rounding noise.
+        (90, CanvasMode.EXPANDED, (420, 640)),
+        (0, CanvasMode.EXPANDED, (640, 420)),
+    ],
+)
+def test_rotated_size(angle: float, canvas: CanvasMode, expected: tuple[int, int]) -> None:
+    assert rotated_size(640, 420, angle, canvas) == expected
+
+
+def test_rotate_by_zero_returns_copy() -> None:
+    image = make_marked_image()
+
+    result = rotate(image, 0, CanvasMode.SAME, RED_BGR)
+
+    np.testing.assert_array_equal(result, image)
+    assert result is not image
+
+
+def test_rotate_90_on_expanded_canvas_matches_quarter_turn() -> None:
+    # Positive angle = clockwise, the same direction as the quarter turns.
+    image = make_marked_image()
+
+    result = rotate(image, 90, CanvasMode.EXPANDED, RED_BGR)
+
+    np.testing.assert_array_equal(result, rotate_quarter(image, QuarterTurn.CW_90))
+
+
+def test_rotate_on_same_canvas_fills_corners_with_background() -> None:
+    image = np.full((20, 20, 3), 255, dtype=np.uint8)
+
+    result = rotate(image, 45, CanvasMode.SAME, RED_BGR)
+
+    assert result.shape == image.shape
+    assert tuple(result[0, 0]) == RED_BGR  # corner uncovered by the turned square
+    assert tuple(result[10, 10]) == (255, 255, 255)  # center stays inside the image
+
+
+def test_rotate_on_expanded_canvas_keeps_whole_image() -> None:
+    image = np.full((20, 20, 3), 255, dtype=np.uint8)
+
+    result = rotate(image, 45, CanvasMode.EXPANDED, RED_BGR)
+
+    # 20 * (cos45 + sin45) = 28.3 -> 29; the four tips of the square touch the edges.
+    assert result.shape == (29, 29, 3)
+    assert tuple(result[0, 0]) == RED_BGR
+    assert result[0, 14].min() > 0  # top tip of the turned square is on the canvas
+
+
+@pytest.mark.parametrize(
+    ("channels", "expected"),
+    [
+        (3, (0, 0, 255)),
+        (4, (0, 0, 255, 255)),  # alpha 255: the background is opaque
+        (1, (76,)),  # red as gray: round(0.299 * 255) = 76 (BT.601, as in grayscale)
+    ],
+)
+def test_border_value_matches_number_of_channels(channels: int, expected: tuple) -> None:
+    assert border_value(RED_BGR, channels) == expected
+
+
+def test_rotate_grayscale_image_uses_gray_background() -> None:
+    image = np.full((20, 20), 255, dtype=np.uint8)
+
+    result = rotate(image, 45, CanvasMode.SAME, RED_BGR)
+
+    assert result.ndim == 2
+    assert result[0, 0] == 76
