@@ -28,6 +28,11 @@ const interpolations = [
   { value: 'area', label: 'Area (INTER_AREA)' },
 ]
 
+// Typing ROI values by hand starts from the whole image.
+function enterRoiManually() {
+  params.value.roi = { x: 0, y: 0, width: props.input.width, height: props.input.height }
+}
+
 // Switching to "size" mode starts from the base image size, so the user only
 // edits the numbers instead of typing both from scratch.
 watch(
@@ -43,6 +48,22 @@ watch(
 <template>
   <fieldset class="controls" :disabled="disabled">
     <legend>Geometry (applied in this order)</legend>
+    <div v-if="params.roi" class="roi">
+      ROI (image px):
+      <label>x <input v-model.number="params.roi.x" type="number" class="number" /></label>
+      <label>y <input v-model.number="params.roi.y" type="number" class="number" /></label>
+      <label>
+        width <input v-model.number="params.roi.width" type="number" class="number" />
+      </label>
+      <label>
+        height <input v-model.number="params.roi.height" type="number" class="number" />
+      </label>
+      <button type="button" @click="params.roi = null">Clear ROI</button>
+    </div>
+    <div v-else class="roi">
+      ROI: whole image (drag on the input preview to select one)
+      <button type="button" :disabled="!input" @click="enterRoiManually">Enter manually</button>
+    </div>
     <label>
       Flip
       <select v-model="params.flip">
@@ -134,6 +155,13 @@ watch(
   border: 1px solid #d0d7de;
   border-radius: 6px;
   margin: 0;
+}
+.roi {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 .number {
   width: 6em;

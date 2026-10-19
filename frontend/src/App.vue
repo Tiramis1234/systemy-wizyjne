@@ -186,9 +186,12 @@ onMounted(() =>
 
     <div class="viewers">
       <ImageViewer
-        title="Input"
+        title="Input (drag to select ROI)"
         :src="inputInfo ? api.inputImageUrl(inputVersion) : null"
         :info="inputInfo"
+        :selectable="!!params"
+        :roi="params?.roi"
+        @select-roi="(roi) => (params.roi = roi)"
       />
       <ImageViewer
         title="Result"

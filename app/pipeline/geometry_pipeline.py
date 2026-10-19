@@ -5,10 +5,12 @@ chosen video frame) with the full set of parameters, so changing a parameter
 never processes an already processed result again.
 
 Order of steps:
-  flip -> quarter turn -> rotation -> scale -> translation -> grayscale
+  crop to ROI -> flip -> quarter turn -> rotation -> scale -> translation -> grayscale
 The size of every step that can grow the image is computed and checked
 against the limits in app/settings.py before the step runs.
-Grayscale is last, so every geometric step works on the original colors.
+The ROI is first, because it is drawn on the base image, so its coordinates
+are valid only before any transformation. Grayscale is last, so every
+geometric step works on the original colors.
 """
 
 from dataclasses import dataclass
@@ -25,6 +27,7 @@ from app.core.geometry import (
     QuarterTurn,
     ScaleMode,
     check_output_size,
+    crop,
     flip,
     rotate,
     rotate_quarter,
@@ -34,6 +37,19 @@ from app.core.geometry import (
     translate,
 )
 from app.core.operations import to_grayscale
+
+
+class Roi(BaseModel):
+    """Rectangle in base image pixels: top-left corner, width and height.
+
+    No range checks here: crop() checks the ROI against the actual image and
+    explains what is wrong (empty, outside the image).
+    """
+
+    x: int
+    y: int
+    width: int
+    height: int
 
 
 class RotationParams(BaseModel):
@@ -67,6 +83,7 @@ class TranslationParams(BaseModel):
 class GeometryParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
+    roi: Roi | None = None  # None = whole image
     flip: FlipMode = FlipMode.NONE
     quarter_turn: QuarterTurn = QuarterTurn.NONE
     rotation: RotationParams = RotationParams()
@@ -111,6 +128,11 @@ def make_step(name: str, image: np.ndarray) -> Step:
 def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
     image = base.copy()
     steps: list[Step] = []
+
+    if params.roi is not None:
+        roi = params.roi
+        image = crop(image, roi.x, roi.y, roi.width, roi.height)
+        steps.append(make_step("crop to ROI", image))
 
     if params.flip != FlipMode.NONE:
         image = flip(image, params.flip)

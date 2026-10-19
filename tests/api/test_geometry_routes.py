@@ -101,3 +101,34 @@ def test_scale_to_size_without_height_returns_400(
 
     assert response.status_code == 400
     assert "height" in response.json()["detail"]
+
+
+def test_crop_to_roi(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+    roi = {"x": 40, "y": 40, "width": 130, "height": 110}
+
+    response = client.post("/api/geometry/apply", json={"roi": roi})
+
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert (result["width"], result["height"]) == (130, 110)
+
+
+def test_roi_outside_image_returns_400(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+    roi = {"x": 600, "y": 0, "width": 100, "height": 50}
+
+    response = client.post("/api/geometry/apply", json={"roi": roi})
+
+    assert response.status_code == 400
+    assert "outside" in response.json()["detail"]
+
+
+def test_reset_removes_roi(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+    client.post("/api/geometry/apply", json={"roi": {"x": 0, "y": 0, "width": 10, "height": 10}})
+
+    response = client.post("/api/workspace/reset")
+
+    assert response.json()["width"] == 640
+    assert client.get("/api/geometry/params").json()["roi"] is None

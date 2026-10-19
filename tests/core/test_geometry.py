@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from app.core.errors import InvalidParameterError, OutputTooLargeError
+from app.core.errors import InvalidParameterError, InvalidRoiError, OutputTooLargeError
 from app.core.geometry import (
     CanvasMode,
     FlipMode,
@@ -10,6 +10,7 @@ from app.core.geometry import (
     ScaleMode,
     border_value,
     check_output_size,
+    crop,
     flip,
     rotate,
     rotate_quarter,
@@ -253,3 +254,44 @@ def test_translate_by_zero_returns_copy() -> None:
 
     np.testing.assert_array_equal(result, image)
     assert result is not image
+
+
+def test_crop_returns_exact_region() -> None:
+    image = np.arange(HEIGHT * WIDTH, dtype=np.uint8).reshape(HEIGHT, WIDTH)
+
+    result = crop(image, x=1, y=2, width=3, height=2)
+
+    np.testing.assert_array_equal(result, image[2:4, 1:4])
+
+
+def test_crop_returns_independent_copy() -> None:
+    image = make_marked_image()
+
+    result = crop(image, 0, 0, 2, 2)
+    result[0, 0] = 7
+
+    assert image[0, 0, 0] == MARKER
+
+
+def test_crop_of_whole_image_is_allowed() -> None:
+    assert crop(make_marked_image(), 0, 0, WIDTH, HEIGHT).shape == (HEIGHT, WIDTH, 3)
+
+
+@pytest.mark.parametrize(("width", "height"), [(0, 2), (2, 0), (-1, 2)])
+def test_empty_roi_is_rejected(width: int, height: int) -> None:
+    with pytest.raises(InvalidRoiError, match="empty"):
+        crop(make_marked_image(), 0, 0, width, height)
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "width", "height"),
+    [
+        (-1, 0, 2, 2),  # starts left of the image
+        (0, -1, 2, 2),  # starts above the image
+        (5, 0, 2, 2),  # 5 + 2 > 6: ends past the right edge
+        (0, 3, 2, 2),  # 3 + 2 > 4: ends past the bottom edge
+    ],
+)
+def test_roi_outside_image_is_rejected(x: int, y: int, width: int, height: int) -> None:
+    with pytest.raises(InvalidRoiError, match="outside"):
+        crop(make_marked_image(), x, y, width, height)

@@ -1,4 +1,4 @@
-"""Geometric transformations: flips, rotations, scaling and translation.
+"""Geometric transformations: cropping, flips, rotations, scaling, translation.
 
 Pure functions working on numpy arrays. Each returns a new image and never
 modifies its input. Background colors are given in BGR, like OpenCV images.
@@ -10,10 +10,28 @@ from enum import IntEnum, StrEnum
 import cv2
 import numpy as np
 
-from app.core.errors import InvalidParameterError, OutputTooLargeError
+from app.core.errors import InvalidParameterError, InvalidRoiError, OutputTooLargeError
 from app.core.operations import to_grayscale
 
 BGR = tuple[int, int, int]
+
+
+def crop(image: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray:
+    """Cut out the rectangle with top-left corner (x, y), in image pixels.
+
+    The ROI must lie entirely inside the image: silently clipping it would give
+    a result of a different size than the user asked for.
+    """
+    if width < 1 or height < 1:
+        raise InvalidRoiError(f"ROI is empty: {width} x {height} px. Select a larger area.")
+    image_height, image_width = image.shape[:2]
+    if x < 0 or y < 0 or x + width > image_width or y + height > image_height:
+        raise InvalidRoiError(
+            f"ROI x={x}, y={y}, {width} x {height} px goes outside the image "
+            f"({image_width} x {image_height} px)."
+        )
+    # Slicing gives a view into the input; the copy makes the result independent.
+    return image[y : y + height, x : x + width].copy()
 
 
 class FlipMode(StrEnum):

@@ -7,6 +7,7 @@ from app.core.geometry import CanvasMode, FlipMode, Interpolation, QuarterTurn, 
 from app.pipeline import geometry_pipeline
 from app.pipeline.geometry_pipeline import (
     GeometryParams,
+    Roi,
     RotationParams,
     ScaleParams,
     TranslationParams,
@@ -169,3 +170,14 @@ def test_translation_is_applied_after_scaling_and_keeps_size() -> None:
 def test_translation_beyond_limits_is_rejected() -> None:
     with pytest.raises(ValidationError):
         TranslationParams(dx=10_000)
+
+
+def test_roi_crop_is_the_first_step() -> None:
+    # The ROI is drawn on the base image, so it must be cut out before any
+    # transformation changes the coordinates.
+    params = GeometryParams(roi=Roi(x=0, y=0, width=2, height=1), quarter_turn=QuarterTurn.CW_90)
+
+    result = run_pipeline(make_image(), params)
+
+    assert [step.name for step in result.steps] == ["crop to ROI", "quarter turn"]
+    assert result.image.shape == (2, 1, 3)

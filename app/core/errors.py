@@ -47,3 +47,7 @@ class InvalidParameterError(VisionError):
 
 class OutputTooLargeError(VisionError):
     """The result would exceed the accepted size limits; checked before computing it."""
+
+
+class InvalidRoiError(VisionError):
+    """The region of interest is empty or does not lie inside the image."""
