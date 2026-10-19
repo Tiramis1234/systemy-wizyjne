@@ -54,8 +54,12 @@ export function resultImageUrl(version) {
   return `/api/workspace/result?v=${version}`
 }
 
-export function applyOperation(operation) {
-  return postJson('/api/workspace/apply', { operation })
+export function applyGeometry(params) {
+  return postJson('/api/geometry/apply', params)
+}
+
+export async function getGeometryParams() {
+  return (await request('/api/geometry/params')).json()
 }
 
 export function resetResult() {

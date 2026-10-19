@@ -1,0 +1,66 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+
+def load_sample(client: TestClient, path: Path) -> None:
+    client.post("/api/image/load", json={"path": str(path)})
+
+
+def test_apply_quarter_turn_swaps_result_size(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)  # 640 x 420
+
+    response = client.post("/api/geometry/apply", json={"quarter_turn": 90})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["result"]["width"], body["result"]["height"]) == (420, 640)
+    assert body["steps"] == [{"name": "quarter turn", "width": 420, "height": 640}]
+
+
+def test_apply_keeps_input_unchanged(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+
+    client.post("/api/geometry/apply", json={"quarter_turn": 90})
+
+    assert client.get("/api/workspace/input/info").json()["width"] == 640
+
+
+def test_params_endpoint_returns_last_applied_params(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+    client.post("/api/geometry/apply", json={"flip": "horizontal"})
+
+    assert client.get("/api/geometry/params").json()["flip"] == "horizontal"
+
+
+def test_reset_restores_input_and_default_params(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+    client.post("/api/geometry/apply", json={"quarter_turn": 90, "flip": "both"})
+
+    response = client.post("/api/workspace/reset")
+
+    assert response.json()["width"] == 640
+    params = client.get("/api/geometry/params").json()
+    assert params["quarter_turn"] == 0
+    assert params["flip"] == "none"
+
+
+def test_invalid_param_gives_readable_message(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+
+    response = client.post("/api/geometry/apply", json={"quarter_turn": 45})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, str)
+    assert detail.startswith("quarter_turn:")
+
+
+def test_apply_without_input_returns_404(client: TestClient) -> None:
+    response = client.post("/api/geometry/apply", json={})
+
+    assert response.status_code == 404

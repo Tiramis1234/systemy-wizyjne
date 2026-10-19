@@ -1,11 +1,13 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import * as api from './api.js'
 import CameraControls from './components/CameraControls.vue'
 import ComparePanel from './components/ComparePanel.vue'
+import GeometryControls from './components/GeometryControls.vue'
 import ImageSourceControls from './components/ImageSourceControls.vue'
 import ImageViewer from './components/ImageViewer.vue'
 import MessageBar from './components/MessageBar.vue'
+import PipelineSteps from './components/PipelineSteps.vue'
 import ResultControls from './components/ResultControls.vue'
 import VideoControls from './components/VideoControls.vue'
 
@@ -22,6 +24,14 @@ const inputInfo = ref(null)
 const inputVersion = ref(0) // bumped after every change, forces the <img> to reload
 const resultInfo = ref(null)
 const resultVersion = ref(0)
+
+// Geometry parameters; the backend owns the defaults, so they are fetched, not copied here.
+const params = ref(null)
+const steps = ref([])
+
+// Wait this long after the last change before recomputing, so dragging a value
+// or typing a number sends one request instead of one per keystroke.
+const RECOMPUTE_DELAY_MS = 250
 
 function showError(error) {
   message.value = { kind: 'error', text: error.message }
@@ -45,13 +55,54 @@ function onResultChanged(info) {
   resultVersion.value += 1
 }
 
-// A new input always resets the result to a copy of it (see Workspace.set_input).
-function onInputLoaded(info, sourceName) {
+// Replaces the form contents with the backend's parameters (after load or reset).
+// Marked as "synced", so the watcher below does not send them straight back.
+let syncingParams = false
+async function syncParams() {
+  syncingParams = true
+  params.value = await api.getGeometryParams()
+  steps.value = []
+}
+
+// A new input resets the result and the parameters (see Workspace.set_input).
+async function onInputLoaded(info, sourceName) {
   inputInfo.value = info
   inputVersion.value += 1
   onResultChanged(info)
   showInfo(`Loaded ${sourceName}`)
+  await run(syncParams)
 }
+
+// Every request gets a number; an answer to an older request that arrives late
+// is ignored, so the preview always matches the latest parameters.
+let latestRequest = 0
+async function recompute() {
+  const requestNumber = ++latestRequest
+  try {
+    const response = await api.applyGeometry(params.value)
+    if (requestNumber !== latestRequest) return
+    onResultChanged(response.result)
+    steps.value = response.steps
+    message.value = null
+  } catch (error) {
+    if (requestNumber === latestRequest) showError(error)
+  }
+}
+
+let recomputeTimer = null
+watch(
+  params,
+  () => {
+    if (syncingParams) {
+      syncingParams = false
+      return
+    }
+    if (!inputInfo.value) return
+    clearTimeout(recomputeTimer)
+    recomputeTimer = setTimeout(recompute, RECOMPUTE_DELAY_MS)
+  },
+  { deep: true },
+)
 
 function loadPath(path) {
   run(async () => onInputLoaded(await api.loadImageFromPath(path), path))
@@ -61,17 +112,12 @@ function upload(file) {
   run(async () => onInputLoaded(await api.uploadImage(file), file.name))
 }
 
-function applyOperation(operation) {
-  run(async () => {
-    onResultChanged(await api.applyOperation(operation))
-    showInfo(`Applied: ${operation}`)
-  })
-}
-
 function resetResult() {
   run(async () => {
+    clearTimeout(recomputeTimer)
     onResultChanged(await api.resetResult())
-    showInfo('Result reset to input')
+    await syncParams()
+    showInfo('Reset: base image, default parameters, no ROI')
   })
 }
 
@@ -82,7 +128,12 @@ function saveResult(path) {
   })
 }
 
-onMounted(() => run(async () => (samples.value = await api.listSamples())))
+onMounted(() =>
+  run(async () => {
+    samples.value = await api.listSamples()
+    await syncParams()
+  }),
+)
 </script>
 
 <template>
@@ -124,12 +175,8 @@ onMounted(() => run(async () => (samples.value = await api.listSamples())))
     </section>
 
     <section class="panel">
-      <ResultControls
-        :disabled="!inputInfo"
-        @apply="applyOperation"
-        @reset="resetResult"
-        @save="saveResult"
-      />
+      <GeometryControls v-if="params" v-model="params" :disabled="!inputInfo" />
+      <ResultControls :disabled="!inputInfo" @reset="resetResult" @save="saveResult" />
     </section>
 
     <div class="viewers">
@@ -144,6 +191,7 @@ onMounted(() => run(async () => (samples.value = await api.listSamples())))
         :info="resultInfo"
       />
     </div>
+    <PipelineSteps :input="inputInfo" :steps="steps" />
 
     <ComparePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
   </main>
@@ -159,6 +207,9 @@ h1 {
   border-radius: 6px;
   padding: 12px;
   margin-bottom: 12px;
+}
+.panel > * + * {
+  margin-top: 10px;
 }
 .tabs {
   display: flex;
