@@ -148,3 +148,19 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   that for factor 20 the error is raised and scale() was never called; an
   8000x10 image turned by 45 degrees on an expanded canvas (5664x5664 =
   32 Mpx) is rejected; API tests for messages and kept previous result.
+
+3.4 Translation  [minimum]
+--------------------------
+- Shift by dx px horizontally (+ right) and dy px vertically (+ down),
+  range -8192..8192 (a bigger shift could only give the background).
+- cv2.warpAffine with the matrix [[1, 0, dx], [0, 1, dy]], output size =
+  input size, BORDER_CONSTANT with the chosen background color for the
+  uncovered places. INTER_NEAREST: for a whole-pixel shift every result
+  pixel maps exactly onto one source pixel, so values are copied unchanged.
+- Runs after scaling, so the shift is in pixels of the scaled image; the
+  background color is shared with the rotation.
+- Tests: the marker moves by (+2, +1) and the uncovered first two columns
+  and first row are red; a negative shift uncovers the right and bottom
+  edges; shift 0 returns an exact copy; in the pipeline scale x2 then shift
+  by 3 keeps the 8x12 size and fills the left strip with green;
+  dx = 10000 is rejected.
