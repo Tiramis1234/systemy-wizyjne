@@ -200,3 +200,54 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   320x210 with a 100/50 px margin - corners map to (0, 0) and (640, 420),
   10 px on screen = 20 px in the image, outside points are clamped,
   rounding, drag in both directions, click = empty rectangle.
+
+3.6 Interpolation comparison on thin lines  [minimum]
+-----------------------------------------------------
+- Panel "Interpolation comparison": the BASE image (not the result) is
+  scaled to the same width x height with INTER_NEAREST, INTER_LINEAR and
+  INTER_AREA and the three images are shown side by side. Buttons set the
+  target to 1/3 or 3x the base size. Zoom 1x/2x/4x/8x uses CSS
+  "image-rendering: pixelated", so the browser shows the real pixels instead
+  of smoothing them again. Endpoint:
+  GET /api/geometry/interpolation/{nearest|linear|area}?width=&height=
+  (same size limits as the pipeline; width/height <= 0 -> 422).
+- Test image: siatka_linie.png, 640x420. 1 px wide gray grid lines (value
+  150 on background 233, i.e. contrast 83) every 20 px - 32 vertical lines
+  - and a 1 px black diagonal line.
+- Shrinking 640x420 -> 213x140 (factor 1/3), measured on a background row
+  between two horizontal grid lines:
+    method   vertical lines visible   line contrast   gray levels
+             (contrast > 10)          mean / max      in the image
+    NEAREST  11 / 32                  28.5 / 83       8
+    LINEAR   18 / 32                  32.2 / 227*     138
+    AREA     32 / 32                  27.1 / 77       182
+  (* where a grid line crosses the black diagonal)
+  Observations:
+  - NEAREST takes every third pixel: a line is either kept at full contrast
+    or disappears completely (21 of 32 lines are gone). The grid becomes
+    irregular and the diagonal breaks into separate pieces (aliasing).
+  - LINEAR mixes only the 2x2 nearest source pixels, so when shrinking by 3
+    most source pixels are still skipped: about half of the lines survive,
+    with uneven contrast; the diagonal is still broken.
+  - AREA averages every source pixel covered by a result pixel: all 32 lines
+    are kept, evenly, at about 1/3 of the contrast (a 1 px line becomes
+    1/3 of a pixel), and the diagonal is continuous but lighter (gray about
+    155 instead of black). AREA is the right choice for shrinking images
+    with thin details.
+- Enlarging 640x420 -> 1920x1260 (factor 3), profile across the vertical
+  line at x = 20 (x = 60 after enlarging), contrast to the background:
+    NEAREST  0 0 83 83 83 0 0         - line 3 px wide, sharp edges, blocky
+                                        "staircase" on the diagonal, still
+                                        only 8 gray levels
+    LINEAR   0 28 55 83 55 28 0       - line spread over 5 px with a soft
+                                        ramp, smooth diagonal, slightly
+                                        blurred; 140 gray levels
+    AREA     0 0 83 83 83 0 0         - identical to NEAREST: when
+                                        enlarging OpenCV's INTER_AREA
+                                        works like nearest neighbour
+  Observations: for enlarging, LINEAR gives the most natural look; NEAREST
+  and AREA keep exact pixel values (useful when values must not be mixed,
+  e.g. label images), but show blocks.
+- Tests: for each method the endpoint returns a PNG of exactly 213x140; the
+  comparison uses the base image even after a 90-degree turn of the result;
+  9000 px wide -> 400 (limit); width 0 -> 422.
