@@ -102,3 +102,49 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   turned by 45 degrees the corners have the background color and the center
   stays white, the expanded canvas is 29x29; background value for 1, 3 and 4
   channels; invalid colors ("red", "#12345") and angle 361 are rejected.
+
+3.3 Scaling, interpolation, size limits  [minimum]
+--------------------------------------------------
+- Two modes: "factor" (both sides x factor, rounded to whole pixels) and
+  "size" (exact width x height of the result). Switching to "size" in the
+  interface pre-fills the base image size.
+- cv2.resize with a chosen interpolation:
+    INTER_NEAREST - copies the closest source pixel: no new values, blocky
+                    enlargement, thin lines can vanish or break when shrinking;
+    INTER_LINEAR  - mixes the 4 nearest pixels: smooth, thin lines blur;
+                    OpenCV's default for resize, so it is the default here;
+    INTER_AREA    - averages all source pixels covered by a result pixel:
+                    best for shrinking; when enlarging OpenCV makes it behave
+                    almost like nearest neighbour.
+- Factor 1.0 in "factor" mode is the default and means "no scaling step".
+- Size limits (app/settings.py), checked BEFORE every step that can grow the
+  image (rotation on an expanded canvas, scaling):
+    MAX_OUTPUT_SIDE   = 8192 px  - a common maximum texture/canvas size in
+                                   browsers and GPUs;
+    MAX_OUTPUT_PIXELS = 25 Mpx   - about 75 MB for a 3-channel 8-bit image,
+                                   so input, result and PNG encoding still fit
+                                   comfortably in memory.
+  The size is computed with the same formula as the operation
+  (scaled_size, rotated_size) and compared with the limits; only then is
+  cv2.resize / cv2.warpAffine called.
+- Invalid parameters and their messages:
+    factor 0 or negative     -> 422 "scale.factor: Input should be greater
+                                than 0" (Pydantic; core checks it too);
+    factor giving 0 px       -> 400 "Result size must be at least 1 x 1 px";
+    size mode without height -> 400 "Scaling to a size needs both width and
+                                height.";
+    width/height 0 or less   -> 422 "scale.width: Input should be greater
+                                than 0";
+    too large result         -> 400 "Result would be 12800 x 8400 px
+                                (107.5 Mpx); the limit is 8192 px per side
+                                and 25 Mpx."
+  After an error the previous result and parameters stay unchanged, so the
+  interface keeps working.
+- Tests: sizes for factor 0.5, 3 and 1/3 on 640x420 (320x210, 1920x1260,
+  213x140); exact target size for every interpolation; nearest neighbour
+  keeps only the original values (0/255) while linear creates new gray
+  levels; limits accepted at 8192x3000, rejected at 8193x10 and 5000x5001
+  (25.005 Mpx); a pipeline test replaces scale() with a recorder and checks
+  that for factor 20 the error is raised and scale() was never called; an
+  8000x10 image turned by 45 degrees on an expanded canvas (5664x5664 =
+  32 Mpx) is rejected; API tests for messages and kept previous result.
