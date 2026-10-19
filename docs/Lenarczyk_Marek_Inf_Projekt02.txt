@@ -273,3 +273,158 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   partial file gets defaults; missing file, invalid JSON, factor -1 and a
   JSON list are rejected; saving to a missing directory fails with a
   message; API round trip and error codes.
+
+==============================================================================
+4. REQUIRED MINIMUM VS. EXTRAS
+==============================================================================
+
+Required minimum (P02 brief):
+- flips (horizontal, vertical) and rotations by 90, 180, 270 degrees
+- rotation by any angle around the image center, background color, canvas
+  "input size" or "expanded"
+- scaling by factor and to width x height; translation by dx, dy with the
+  input size kept and the uncovered places filled with the background
+- INTER_NEAREST / INTER_LINEAR / INTER_AREA and their comparison on thin
+  lines when shrinking and enlarging (same image, same target sizes)
+- ROI selected on the input preview, x / y / width / height in image pixels,
+  preview -> image mapping with scale and margins, cropping
+- base image kept; result always recomputed from it; reset = base image,
+  default parameters, no ROI; input/result previews and PNG/JPG saving kept
+- errors: factor <= 0, invalid size, empty ROI, ROI outside the image, too
+  large result (checked before the operation), with documented limits
+- report (this file), screenshots and source ZIP
+
+Extras (beyond the brief):
+- one pipeline with all steps combined in a fixed order, with the list of
+  steps and sizes shown under the previews (explains the result)
+- live recomputing (250 ms after the last change) instead of an Apply button
+- ROI values can also be typed by hand
+- zoom with real pixels in the interpolation panel
+- parameters saved / loaded as JSON (3.7)
+- readable one-line messages for every invalid request parameter
+- automated frontend test of the ROI mapping (Vitest)
+
+==============================================================================
+5. TEST CONDITIONS AND RESULTS
+==============================================================================
+
+Environment: Fedora Linux, Python 3.13, OpenCV 5.0, FastAPI 0.143, Vue 3.5,
+Vite 8, Vitest 5.
+
+Automated tests:
+- uv run pytest: 194 passed (87 from P01 + 107 new):
+    tests/core/test_geometry.py               56
+    tests/pipeline/test_geometry_pipeline.py  21
+    tests/api/test_geometry_routes.py         16
+    tests/config/test_params_io.py             8
+    tests/api/test_config_routes.py            3
+    tests/test_workspace.py                    3 new
+- npm test (frontend): 7 passed (ROI coordinate mapping).
+- Core tests use small synthetic images (4x6 with one marker pixel, 20x20
+  white square, striped 4x4) whose correct result can be computed by hand;
+  interpolation and API tests use the course images.
+
+Tests of valid inputs (run through the API used by the interface):
+- siatka_linie.png, ROI x=40, y=40, 130 x 110 + rotation 30 degrees on an
+  expanded canvas, white background -> steps: crop to ROI 130 x 110,
+  rotation 168 x 161 (= ceil(130 cos30 + 110 sin30) x
+  ceil(130 sin30 + 110 cos30)).
+- Video frame: ruch_testowy.avi frame 60 used as the base image (640 x 360);
+  quarter turn 90 + shift (20, 10) -> 360 x 640, size kept by the shift.
+- Interpolation comparison: 213 x 140 and 1920 x 1260 PNGs for all three
+  methods (section 3.6).
+- Own photo: [TO FILL: file name, size, parameters used, result size]
+
+Reset test (after changing parameters and cropping):
+- Steps: load siatka_linie.png (640 x 420) -> ROI 130 x 110 at (40, 40),
+  rotation 30 degrees expanded, white background (result 168 x 161) ->
+  Reset.
+- Result: the result is 640 x 420 again and identical to the base image;
+  GET /api/geometry/params returns the defaults (roi null, flip none,
+  quarter_turn 0, angle 0, canvas same, factor 1.0, dx = dy = 0, background
+  #000000); the ROI rectangle disappears from the input preview; the base
+  image was never modified. Automated: test_reset_restores_input_and_default
+  _params, test_reset_removes_roi, test_reset_restores_default_params.
+
+Tests of invalid inputs (message shown, interface keeps working, previous
+result kept):
+- scale factor -1 or 0        -> 422 "scale.factor: Input should be greater
+                                 than 0"
+- factor 0.001 (0 px result)  -> 400 "Result size must be at least 1 x 1 px,
+                                 got 1 x 0 px ..."
+- size mode, width 0          -> 422 "scale.width: Input should be greater
+                                 than 0"
+- size mode without height    -> 400 "Scaling to a size needs both width and
+                                 height."
+- 9000 x 9000 target size     -> 400 "Result would be 9000 x 9000 px
+                                 (81.0 Mpx); the limit is 8192 px per side
+                                 and 25 Mpx."
+- factor 20 on 640 x 420      -> 400, 12800 x 8400 px over the limit
+- click without drag (ROI 0x0)-> 400 "ROI is empty: 0 x 0 px. Select a
+                                 larger area."
+- ROI x=600, 100 px wide      -> 400 "ROI x=600, y=0, 100 x 50 px goes
+                                 outside the image (640 x 420 px)."
+- angle 361                   -> 422 "rotation.angle: Input should be less
+                                 than or equal to 360"
+- quarter turn 45             -> 422 "quarter_turn: Input should be 0, 90,
+                                 180 or 270"
+- background "red"            -> 422 "background: String should match
+                                 pattern ..."
+- empty number field          -> 422 "...: Input should be a valid number"
+- load config: missing file   -> 404; invalid value -> 400 with the field
+
+==============================================================================
+6. PROBLEMS
+==============================================================================
+
+- Rounding noise: cos(90 deg) is 6e-17 in floating point, so the expanded
+  canvas for 90 degrees came out as 421 x 641. Fixed by rounding the sum to
+  6 digits before rounding up (test for exactly 420 x 640).
+- Direction of rotation: OpenCV turns counterclockwise for a positive angle,
+  while the 90/180/270 turns are clockwise. The angle is passed with a minus
+  sign, so both controls turn the same way; a test checks that rotate(90)
+  gives the same pixels as cv2.rotate 90 clockwise.
+- Live recomputing sends many requests while a value is being typed; a
+  250 ms delay and ignoring late answers to older requests keep the preview
+  consistent with the latest parameters.
+- FastAPI answers invalid parameters with a JSON list meant for programs;
+  a handler turns it into one readable line per field.
+- figury.png from the P02 package is the same file as obraz_testowy.png
+  from P01; only siatka_linie.png was added.
+
+==============================================================================
+7. LIMITATIONS
+==============================================================================
+
+- The order of the steps is fixed (crop -> flip -> quarter turn -> rotation
+  -> scale -> translation -> grayscale); the user cannot reorder them.
+- The ROI is a single axis-aligned rectangle on the base image.
+- Rotation by any angle always uses INTER_LINEAR; the interpolation choice
+  applies to scaling only.
+- Size limits are fixed in app/settings.py, not editable in the interface.
+- Saving parameters stores the last parameters that worked; invalid values
+  still in the form are not saved.
+- Live recomputing sends the full result as PNG after each change; for very
+  large images this is slower than a local preview would be.
+- Single user / shared state across browser tabs, as in P01.
+
+==============================================================================
+8. NEXT STEPS
+==============================================================================
+
+- P03: next processing methods as further pipeline steps with their own
+  parameters in GeometryParams-like models, saved in the same JSON files.
+- Choose the inspection subject for the project charter.
+
+==============================================================================
+9. SCREENSHOTS (assets/ in the ZIP)
+==============================================================================
+
+[TO FILL after taking the screenshots, 2-4 files, e.g.:]
+- assets/p02_roi_rotation.png - ROI drawn on the input, x/y/width/height,
+  result after crop + rotation on an expanded canvas, list of steps.
+- assets/p02_interpolation.png - interpolation comparison panel on
+  siatka_linie.png at 213 x 140, zoom 4x.
+- assets/p02_error.png - too large result / ROI outside: message shown, the
+  previous result still visible.
+- assets/p02_video_frame.png - transformations on a video frame or own photo.
