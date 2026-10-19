@@ -333,7 +333,19 @@ Tests of valid inputs (run through the API used by the interface):
   quarter turn 90 + shift (20, 10) -> 360 x 640, size kept by the shift.
 - Interpolation comparison: 213 x 140 and 1920 x 1260 PNGs for all three
   methods (section 3.6).
-- Own photo: [TO FILL: file name, size, parameters used, result size]
+- Own image (uploaded from the browser, 236 x 236 px, 3 channels, uint8),
+  ROI selected by dragging on the input preview: x=1, y=1, 235 x 235 px
+  (the dashed frame lies on the image edge, not in the gray margin, so the
+  preview -> image mapping is correct):
+    flip vertical + rotation 109 deg, canvas "input size", black background
+        -> steps: crop to ROI 235 x 235, flip 235 x 235, rotation 235 x 235;
+           corners filled with black.
+    flip both + quarter turn 90 + rotation 109 deg, canvas "input size",
+    pink background, scale x1.6 (AREA)
+        -> 180 + 90 + 109 = 379 deg = 19 deg clockwise in total; the cat is
+           tilted 19 deg to the right; result 376 x 376 (235 * 1.6 = 376);
+           uncovered corners pink. With AREA the enlargement is blocky
+           (AREA works like nearest neighbour when enlarging, see 3.6).
 
 Reset test (after changing parameters and cropping):
 - Steps: load siatka_linie.png (640 x 420) -> ROI 130 x 110 at (40, 40),
@@ -420,11 +432,11 @@ result kept):
 9. SCREENSHOTS (assets/ in the ZIP)
 ==============================================================================
 
-[TO FILL after taking the screenshots, 2-4 files, e.g.:]
-- assets/p02_roi_rotation.png - ROI drawn on the input, x/y/width/height,
-  result after crop + rotation on an expanded canvas, list of steps.
-- assets/p02_interpolation.png - interpolation comparison panel on
-  siatka_linie.png at 213 x 140, zoom 4x.
-- assets/p02_error.png - too large result / ROI outside: message shown, the
-  previous result still visible.
-- assets/p02_video_frame.png - transformations on a video frame or own photo.
+- assets/p02_roi_flip_rotation.png - own image 236 x 236: ROI x=1, y=1,
+  235 x 235 drawn on the input (dashed frame), all parameters in the
+  geometry panel (flip vertical, rotation 109 deg, input-size canvas, black
+  background, AREA), result 235 x 235 with black corners and the list of
+  steps (base 236 x 236 -> crop 235 x 235 -> flip -> rotation 235 x 235).
+- assets/p02_rotation_scale_background.png - the same ROI with flip both,
+  quarter turn 90, rotation 109 deg, pink background and scale x1.6:
+  result 376 x 376 tilted 19 deg clockwise, uncovered corners pink.
