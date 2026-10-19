@@ -2,8 +2,16 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from app.core.geometry import CanvasMode, FlipMode, QuarterTurn
-from app.pipeline.geometry_pipeline import GeometryParams, RotationParams, hex_to_bgr, run_pipeline
+from app.core.errors import OutputTooLargeError
+from app.core.geometry import CanvasMode, FlipMode, Interpolation, QuarterTurn, ScaleMode
+from app.pipeline import geometry_pipeline
+from app.pipeline.geometry_pipeline import (
+    GeometryParams,
+    RotationParams,
+    ScaleParams,
+    hex_to_bgr,
+    run_pipeline,
+)
 
 
 def make_image() -> np.ndarray:
@@ -97,3 +105,46 @@ def test_invalid_background_is_rejected(color: str) -> None:
 def test_angle_outside_range_is_rejected() -> None:
     with pytest.raises(ValidationError):
         RotationParams(angle=361)
+
+
+def test_scale_step_by_factor() -> None:
+    params = GeometryParams(scale=ScaleParams(factor=2, interpolation=Interpolation.NEAREST))
+
+    result = run_pipeline(make_image(), params)
+
+    assert result.image.shape == (8, 12, 3)
+    assert result.steps[0].name == "scale"
+
+
+def test_scale_step_by_size() -> None:
+    params = GeometryParams(scale=ScaleParams(mode=ScaleMode.SIZE, width=5, height=3))
+
+    result = run_pipeline(make_image(), params)
+
+    assert result.image.shape == (3, 5, 3)
+
+
+def test_too_large_result_is_rejected_before_resizing(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    monkeypatch.setattr(geometry_pipeline, "scale", lambda *args: calls.append(args))
+    # 640 x 420 x 20 = 12800 x 8400: over 8192 px per side.
+    params = GeometryParams(scale=ScaleParams(factor=20))
+
+    with pytest.raises(OutputTooLargeError):
+        run_pipeline(np.zeros((420, 640, 3), dtype=np.uint8), params)
+
+    assert calls == []  # the size was checked first, nothing was resized
+
+
+def test_expanded_rotation_is_checked_against_limits() -> None:
+    # 8000 x 10 fits, but turned by 45 degrees the canvas is 5664 x 5664 = 32 Mpx.
+    params = GeometryParams(rotation=RotationParams(angle=45, canvas=CanvasMode.EXPANDED))
+
+    with pytest.raises(OutputTooLargeError):
+        run_pipeline(np.zeros((10, 8000), dtype=np.uint8), params)
+
+
+@pytest.mark.parametrize("factor", [0, -1])
+def test_non_positive_factor_is_rejected_by_params(factor: float) -> None:
+    with pytest.raises(ValidationError):
+        ScaleParams(factor=factor)

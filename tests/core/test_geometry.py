@@ -1,15 +1,21 @@
 import numpy as np
 import pytest
 
+from app.core.errors import InvalidParameterError, OutputTooLargeError
 from app.core.geometry import (
     CanvasMode,
     FlipMode,
+    Interpolation,
     QuarterTurn,
+    ScaleMode,
     border_value,
+    check_output_size,
     flip,
     rotate,
     rotate_quarter,
     rotated_size,
+    scale,
+    scaled_size,
 )
 
 # Synthetic test image: 4 rows x 6 columns, black, with one white marker pixel
@@ -152,3 +158,68 @@ def test_rotate_grayscale_image_uses_gray_background() -> None:
 
     assert result.ndim == 2
     assert result[0, 0] == 76
+
+
+@pytest.mark.parametrize(
+    ("factor", "expected"),
+    [(0.5, (320, 210)), (3, (1920, 1260)), (1 / 3, (213, 140))],
+)
+def test_scaled_size_by_factor(factor: float, expected: tuple[int, int]) -> None:
+    assert scaled_size(640, 420, ScaleMode.FACTOR, factor, None, None) == expected
+
+
+def test_scaled_size_by_target_size_ignores_factor() -> None:
+    assert scaled_size(640, 420, ScaleMode.SIZE, 1.0, 100, 50) == (100, 50)
+
+
+@pytest.mark.parametrize("factor", [0, -1.5])
+def test_non_positive_factor_is_rejected(factor: float) -> None:
+    with pytest.raises(InvalidParameterError, match="factor"):
+        scaled_size(640, 420, ScaleMode.FACTOR, factor, None, None)
+
+
+def test_factor_giving_zero_pixels_is_rejected() -> None:
+    with pytest.raises(InvalidParameterError, match="0 px"):
+        scaled_size(640, 420, ScaleMode.FACTOR, 0.001, None, None)
+
+
+@pytest.mark.parametrize(("width", "height"), [(0, 50), (100, -1), (None, 50), (100, None)])
+def test_invalid_target_size_is_rejected(width: int | None, height: int | None) -> None:
+    with pytest.raises(InvalidParameterError):
+        scaled_size(640, 420, ScaleMode.SIZE, 1.0, width, height)
+
+
+@pytest.mark.parametrize("interpolation", list(Interpolation))
+def test_scale_gives_exact_target_size(interpolation: Interpolation) -> None:
+    result = scale(make_marked_image(), 3, 2, interpolation)
+
+    assert result.shape == (2, 3, 3)
+
+
+def test_scale_rejects_zero_size() -> None:
+    with pytest.raises(InvalidParameterError):
+        scale(make_marked_image(), 0, 2, Interpolation.LINEAR)
+
+
+def test_nearest_keeps_only_original_values() -> None:
+    # Nearest neighbour copies pixels, so no new gray levels appear;
+    # linear interpolation mixes the black and white pixels.
+    image = np.zeros((4, 4), dtype=np.uint8)
+    image[:, ::2] = 255
+
+    nearest = scale(image, 7, 7, Interpolation.NEAREST)
+    linear = scale(image, 7, 7, Interpolation.LINEAR)
+
+    assert set(np.unique(nearest)) <= {0, 255}
+    assert len(np.unique(linear)) > 2
+
+
+@pytest.mark.parametrize(("width", "height"), [(8192, 3000), (1, 1)])
+def test_size_within_limits_is_accepted(width: int, height: int) -> None:
+    check_output_size(width, height, max_side=8192, max_pixels=25_000_000)
+
+
+@pytest.mark.parametrize(("width", "height"), [(8193, 10), (10, 8193), (5000, 5001)])
+def test_size_over_limits_is_rejected(width: int, height: int) -> None:
+    with pytest.raises(OutputTooLargeError, match="limit"):
+        check_output_size(width, height, max_side=8192, max_pixels=25_000_000)

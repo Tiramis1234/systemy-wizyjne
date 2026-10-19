@@ -14,6 +14,8 @@ from app.core.errors import (
     ImageEncodeError,
     ImageLoadError,
     ImageSaveError,
+    InvalidParameterError,
+    OutputTooLargeError,
     SourceReadError,
     SourceUnavailableError,
     VisionError,
@@ -28,6 +30,8 @@ STATUS_CODES: dict[type[Exception], int] = {
     ImageEncodeError: 400,
     ImageSaveError: 400,
     FrameOutOfRangeError: 400,
+    InvalidParameterError: 400,
+    OutputTooLargeError: 400,
     SourceReadError: 503,
 }
 

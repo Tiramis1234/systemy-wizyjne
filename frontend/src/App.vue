@@ -175,7 +175,12 @@ onMounted(() =>
     </section>
 
     <section class="panel">
-      <GeometryControls v-if="params" v-model="params" :disabled="!inputInfo" />
+      <GeometryControls
+        v-if="params"
+        v-model="params"
+        :disabled="!inputInfo"
+        :input="inputInfo"
+      />
       <ResultControls :disabled="!inputInfo" @reset="resetResult" @save="saveResult" />
     </section>
 

@@ -64,3 +64,40 @@ def test_apply_without_input_returns_404(client: TestClient) -> None:
     response = client.post("/api/geometry/apply", json={})
 
     assert response.status_code == 404
+
+
+def test_non_positive_factor_gives_readable_message(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+
+    response = client.post("/api/geometry/apply", json={"scale": {"factor": 0}})
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("scale.factor:")
+
+
+def test_too_large_result_returns_400_and_keeps_previous_result(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+    client.post("/api/geometry/apply", json={"quarter_turn": 90})
+
+    response = client.post("/api/geometry/apply", json={"scale": {"factor": 20}})
+
+    assert response.status_code == 400
+    assert "limit" in response.json()["detail"]
+    # The interface stays usable: the last good result and parameters are kept.
+    assert client.get("/api/workspace/result/info").json()["width"] == 420
+    assert client.get("/api/geometry/params").json()["quarter_turn"] == 90
+
+
+def test_scale_to_size_without_height_returns_400(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+
+    response = client.post("/api/geometry/apply", json={"scale": {"mode": "size", "width": 100}})
+
+    assert response.status_code == 400
+    assert "height" in response.json()["detail"]

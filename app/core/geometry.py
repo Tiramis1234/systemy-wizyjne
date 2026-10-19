@@ -1,4 +1,4 @@
-"""Geometric transformations: flips and rotations.
+"""Geometric transformations: flips, rotations and scaling.
 
 Pure functions working on numpy arrays. Each returns a new image and never
 modifies its input. Background colors are given in BGR, like OpenCV images.
@@ -10,6 +10,7 @@ from enum import IntEnum, StrEnum
 import cv2
 import numpy as np
 
+from app.core.errors import InvalidParameterError, OutputTooLargeError
 from app.core.operations import to_grayscale
 
 BGR = tuple[int, int, int]
@@ -129,3 +130,68 @@ def rotate(image: np.ndarray, angle: float, canvas: CanvasMode, background: BGR)
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=border_value(background, channel_count(image)),
     )
+
+
+class ScaleMode(StrEnum):
+    FACTOR = "factor"  # both sides multiplied by the same factor
+    SIZE = "size"  # exact width and height of the result
+
+
+class Interpolation(StrEnum):
+    NEAREST = "nearest"
+    LINEAR = "linear"
+    AREA = "area"
+
+
+# NEAREST copies the closest source pixel (no new values, blocky/jagged lines).
+# LINEAR mixes the 4 nearest pixels (smooth, but thin lines get blurred).
+# AREA averages all source pixels covered by a result pixel: best for shrinking;
+# when enlarging OpenCV makes it behave almost like NEAREST.
+INTERPOLATION_FLAGS = {
+    Interpolation.NEAREST: cv2.INTER_NEAREST,
+    Interpolation.LINEAR: cv2.INTER_LINEAR,
+    Interpolation.AREA: cv2.INTER_AREA,
+}
+
+
+def scaled_size(
+    width: int,
+    height: int,
+    mode: ScaleMode,
+    factor: float,
+    target_width: int | None,
+    target_height: int | None,
+) -> tuple[int, int]:
+    """(width, height) of the scaled result, validated, computed without scaling."""
+    if mode == ScaleMode.SIZE:
+        if target_width is None or target_height is None:
+            raise InvalidParameterError("Scaling to a size needs both width and height.")
+        new_width, new_height = target_width, target_height
+    else:
+        if factor <= 0:
+            raise InvalidParameterError(f"Scale factor must be greater than 0, got {factor}.")
+        new_width, new_height = round(width * factor), round(height * factor)
+    check_positive_size(new_width, new_height)
+    return new_width, new_height
+
+
+def check_positive_size(width: int, height: int) -> None:
+    if width < 1 or height < 1:
+        raise InvalidParameterError(
+            f"Result size must be at least 1 x 1 px, got {width} x {height} px "
+            f"(a side of 0 px or less)."
+        )
+
+
+def check_output_size(width: int, height: int, max_side: int, max_pixels: int) -> None:
+    """Refuse a result size over the limits, before any memory is used for it."""
+    if width > max_side or height > max_side or width * height > max_pixels:
+        raise OutputTooLargeError(
+            f"Result would be {width} x {height} px ({width * height / 1e6:.1f} Mpx); "
+            f"the limit is {max_side} px per side and {max_pixels / 1e6:.0f} Mpx."
+        )
+
+
+def scale(image: np.ndarray, width: int, height: int, interpolation: Interpolation) -> np.ndarray:
+    check_positive_size(width, height)
+    return cv2.resize(image, (width, height), interpolation=INTERPOLATION_FLAGS[interpolation])

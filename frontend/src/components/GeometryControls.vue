@@ -1,10 +1,16 @@
 <script setup>
 // Form for the geometry pipeline parameters. It only edits the object;
 // App.vue sends it to the backend, which does all the processing.
-const params = defineModel({ type: Object, required: true })
-defineProps({ disabled: Boolean })
+import { watch } from 'vue'
 
-// Values must match app/core/geometry.py (FlipMode, QuarterTurn).
+const params = defineModel({ type: Object, required: true })
+const props = defineProps({
+  disabled: Boolean,
+  input: Object, // ImageInfo of the base image, used to prefill the target size
+})
+
+// Values must match app/core/geometry.py (FlipMode, QuarterTurn, CanvasMode,
+// ScaleMode, Interpolation).
 const flipModes = [
   { value: 'none', label: 'None' },
   { value: 'horizontal', label: 'Horizontal (left ↔ right)' },
@@ -16,6 +22,22 @@ const canvasModes = [
   { value: 'same', label: 'input size (corners cut off)' },
   { value: 'expanded', label: 'expanded (whole image fits)' },
 ]
+const interpolations = [
+  { value: 'nearest', label: 'Nearest (INTER_NEAREST)' },
+  { value: 'linear', label: 'Linear (INTER_LINEAR)' },
+  { value: 'area', label: 'Area (INTER_AREA)' },
+]
+
+// Switching to "size" mode starts from the base image size, so the user only
+// edits the numbers instead of typing both from scratch.
+watch(
+  () => params.value.scale.mode,
+  (mode) => {
+    if (mode !== 'size' || !props.input) return
+    params.value.scale.width ??= props.input.width
+    params.value.scale.height ??= props.input.height
+  },
+)
 </script>
 
 <template>
@@ -58,6 +80,35 @@ const canvasModes = [
     <label>
       Background
       <input v-model="params.background" type="color" />
+    </label>
+    <label>
+      Scale
+      <select v-model="params.scale.mode">
+        <option value="factor">by factor</option>
+        <option value="size">to width × height</option>
+      </select>
+    </label>
+    <label v-if="params.scale.mode === 'factor'">
+      Factor
+      <input v-model.number="params.scale.factor" type="number" step="0.1" class="number" />
+    </label>
+    <template v-else>
+      <label>
+        Width
+        <input v-model.number="params.scale.width" type="number" step="1" class="number" />
+      </label>
+      <label>
+        Height
+        <input v-model.number="params.scale.height" type="number" step="1" class="number" />
+      </label>
+    </template>
+    <label>
+      Interpolation
+      <select v-model="params.scale.interpolation">
+        <option v-for="item in interpolations" :key="item.value" :value="item.value">
+          {{ item.label }}
+        </option>
+      </select>
     </label>
     <label class="check">
       <input v-model="params.grayscale" type="checkbox" />

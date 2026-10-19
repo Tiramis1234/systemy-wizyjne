@@ -5,7 +5,9 @@ chosen video frame) with the full set of parameters, so changing a parameter
 never processes an already processed result again.
 
 Order of steps:
-  flip -> quarter turn -> rotation -> grayscale
+  flip -> quarter turn -> rotation -> scale -> grayscale
+The size of every step that can grow the image is computed and checked
+against the limits in app/settings.py before the step runs.
 Grayscale is last, so every geometric step works on the original colors.
 """
 
@@ -14,14 +16,21 @@ from dataclasses import dataclass
 import numpy as np
 from pydantic import BaseModel, Field
 
+from app import settings
 from app.core.geometry import (
     BGR,
     CanvasMode,
     FlipMode,
+    Interpolation,
     QuarterTurn,
+    ScaleMode,
+    check_output_size,
     flip,
     rotate,
     rotate_quarter,
+    rotated_size,
+    scale,
+    scaled_size,
 )
 from app.core.operations import to_grayscale
 
@@ -33,12 +42,27 @@ class RotationParams(BaseModel):
     canvas: CanvasMode = CanvasMode.SAME
 
 
+class ScaleParams(BaseModel):
+    mode: ScaleMode = ScaleMode.FACTOR
+    # 1.0 = no change. Must be > 0: 0 gives an empty image, negative has no meaning.
+    factor: float = Field(default=1.0, gt=0)
+    # Used only in "size" mode; no default, because it depends on the image.
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    # LINEAR: OpenCV's default for resize, a good general-purpose compromise.
+    interpolation: Interpolation = Interpolation.LINEAR
+
+    def is_identity(self) -> bool:
+        return self.mode == ScaleMode.FACTOR and self.factor == 1
+
+
 class GeometryParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
     flip: FlipMode = FlipMode.NONE
     quarter_turn: QuarterTurn = QuarterTurn.NONE
     rotation: RotationParams = RotationParams()
+    scale: ScaleParams = ScaleParams()
     # Fills areas not covered by the image (rotation). "#rrggbb", like the
     # browser's color picker; black by default, the usual neutral background.
     background: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
@@ -65,6 +89,10 @@ def hex_to_bgr(color: str) -> BGR:
     return blue, green, red
 
 
+def check_limits(width: int, height: int) -> None:
+    check_output_size(width, height, settings.MAX_OUTPUT_SIDE, settings.MAX_OUTPUT_PIXELS)
+
+
 def make_step(name: str, image: np.ndarray) -> Step:
     height, width = image.shape[:2]
     return Step(name=name, width=width, height=height)
@@ -83,10 +111,26 @@ def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
         steps.append(make_step("quarter turn", image))
 
     if params.rotation.angle != 0:
+        height, width = image.shape[:2]
+        check_limits(*rotated_size(width, height, params.rotation.angle, params.rotation.canvas))
         image = rotate(
             image, params.rotation.angle, params.rotation.canvas, hex_to_bgr(params.background)
         )
         steps.append(make_step("rotation", image))
+
+    if not params.scale.is_identity():
+        height, width = image.shape[:2]
+        new_width, new_height = scaled_size(
+            width,
+            height,
+            params.scale.mode,
+            params.scale.factor,
+            params.scale.width,
+            params.scale.height,
+        )
+        check_limits(new_width, new_height)
+        image = scale(image, new_width, new_height, params.scale.interpolation)
+        steps.append(make_step("scale", image))
 
     if params.grayscale:
         image = to_grayscale(image)
