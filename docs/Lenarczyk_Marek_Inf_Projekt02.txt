@@ -1,0 +1,71 @@
+MACHINE VISION SYSTEMS - PROJECT STAGE P02
+Author: Marek Lenarczyk
+Group: 5
+Stage: P02 - geometric transformations and ROI
+Branch: feature/p02-geometry
+
+==============================================================================
+1. STAGE GOAL
+==============================================================================
+
+Extend the P01 application with a geometric transformation module: flips,
+rotations by 90/180/270 degrees and by any angle, scaling with a choice of
+interpolation, translation, selecting a rectangular region of interest (ROI)
+on the input preview and cropping to it. The base image (loaded image or
+chosen video frame) is never modified: every change of a parameter computes
+the result again from the base image. Sizes are checked before every
+operation and errors are shown as readable messages.
+
+==============================================================================
+2. PROGRESS SINCE P01
+==============================================================================
+
+Everything from P01 is kept: loading images, video playback, camera,
+input/result panels, saving PNG/JPG, lighting comparison, error messages.
+All P01 tests still pass. New layer: app/pipeline/ composes the steps from
+app/core/geometry.py into one pipeline with a fixed order.
+
+New sample image from the course package: data/samples/siatka_linie.png
+(640x420 RGB, grid and a thin diagonal line, used for the interpolation
+comparison). figury.png from the package is byte-identical to
+obraz_testowy.png from P01 (same MD5), so it was not copied twice.
+
+==============================================================================
+3. IMPLEMENTED FEATURES
+==============================================================================
+
+3.1 Geometry pipeline, flips and rotations by 90/180/270  [minimum]
+--------------------------------------------------------------------
+- All parameters are one Pydantic model, GeometryParams
+  (app/pipeline/geometry_pipeline.py). Its defaults change nothing, so with
+  default parameters the result is a copy of the base image.
+- run_pipeline(base, params) always starts from a copy of the base image and
+  runs the enabled steps in a fixed order. The workspace stores the result
+  and the parameters only after the whole pipeline succeeded, so a failed
+  step leaves the previous result visible.
+- Flip: cv2.flip with flipCode 1 (horizontal, left <-> right),
+  0 (vertical, top <-> bottom), -1 (both).
+- Rotation by 90/180/270 degrees clockwise: cv2.rotate (ROTATE_90_CLOCKWISE,
+  ROTATE_180, ROTATE_90_COUNTERCLOCKWISE). cv2.rotate only rearranges pixels,
+  so it is exact: no interpolation, no background, width and height swap for
+  90 and 270.
+- Grayscale from P01 is kept as the last, optional step, so all geometric
+  steps work on the original colors.
+- The interface recomputes the result live: 250 ms after the last change of
+  a parameter one request is sent (shorter feels instant, but typing a
+  number would then send a request per keystroke). A late answer to an older
+  request is ignored, so the preview always matches the latest parameters.
+- Under the previews the list of applied steps with the size after each step
+  explains how the result was obtained.
+- Reset: result = base image again, parameters back to defaults. Loading a
+  new image or video frame also restores the defaults, because parameters of
+  the previous image (e.g. its ROI) may not fit the new one.
+- Invalid values (e.g. quarter_turn = 45) are rejected by Pydantic; instead
+  of FastAPI's raw JSON error list the user sees one line, e.g.
+  "quarter_turn: Input should be 0, 90, 180 or 270" (HTTP 422).
+- Tests: a 4x6 black image with one white marker pixel in the top-left
+  corner; every flip and turn must move the marker to the predicted corner
+  and, for 90/270, swap width and height. Pipeline tests check the order
+  (flip before turn), the steps list, that running twice gives the same
+  result and that the base image is never modified. API tests check sizes,
+  reset of the parameters and the readable error message.
