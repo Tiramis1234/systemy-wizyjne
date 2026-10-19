@@ -9,6 +9,7 @@ from app.pipeline.geometry_pipeline import (
     GeometryParams,
     RotationParams,
     ScaleParams,
+    TranslationParams,
     hex_to_bgr,
     run_pipeline,
 )
@@ -148,3 +149,23 @@ def test_expanded_rotation_is_checked_against_limits() -> None:
 def test_non_positive_factor_is_rejected_by_params(factor: float) -> None:
     with pytest.raises(ValidationError):
         ScaleParams(factor=factor)
+
+
+def test_translation_is_applied_after_scaling_and_keeps_size() -> None:
+    params = GeometryParams(
+        scale=ScaleParams(factor=2, interpolation=Interpolation.NEAREST),
+        translation=TranslationParams(dx=3, dy=0),
+        background="#00ff00",
+    )
+
+    result = run_pipeline(make_image(), params)
+
+    assert [step.name for step in result.steps] == ["scale", "translation"]
+    assert result.image.shape == (8, 12, 3)
+    assert tuple(result.image[0, 0]) == (0, 255, 0)  # uncovered: green background
+    assert tuple(result.image[0, 3]) == (255, 255, 255)  # the 2x2 marker moved by 3
+
+
+def test_translation_beyond_limits_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        TranslationParams(dx=10_000)

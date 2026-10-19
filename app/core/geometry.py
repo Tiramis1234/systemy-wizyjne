@@ -1,4 +1,4 @@
-"""Geometric transformations: flips, rotations and scaling.
+"""Geometric transformations: flips, rotations, scaling and translation.
 
 Pure functions working on numpy arrays. Each returns a new image and never
 modifies its input. Background colors are given in BGR, like OpenCV images.
@@ -195,3 +195,25 @@ def check_output_size(width: int, height: int, max_side: int, max_pixels: int) -
 def scale(image: np.ndarray, width: int, height: int, interpolation: Interpolation) -> np.ndarray:
     check_positive_size(width, height)
     return cv2.resize(image, (width, height), interpolation=INTERPOLATION_FLAGS[interpolation])
+
+
+def translate(image: np.ndarray, dx: int, dy: int, background: BGR) -> np.ndarray:
+    """Shift by dx px to the right and dy px down; the size stays the same.
+
+    Places the image moved away from are filled with the background color.
+    """
+    if dx == 0 and dy == 0:
+        return image.copy()
+    height, width = image.shape[:2]
+    # Affine matrix of a pure shift: x' = x + dx, y' = y + dy.
+    matrix = np.float32([[1, 0, dx], [0, 1, dy]])
+    # Whole-pixel shift: every result pixel maps exactly onto a source pixel,
+    # so nearest neighbour copies values without any blurring.
+    return cv2.warpAffine(
+        image,
+        matrix,
+        (width, height),
+        flags=cv2.INTER_NEAREST,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=border_value(background, channel_count(image)),
+    )

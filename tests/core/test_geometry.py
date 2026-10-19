@@ -16,6 +16,7 @@ from app.core.geometry import (
     rotated_size,
     scale,
     scaled_size,
+    translate,
 )
 
 # Synthetic test image: 4 rows x 6 columns, black, with one white marker pixel
@@ -223,3 +224,32 @@ def test_size_within_limits_is_accepted(width: int, height: int) -> None:
 def test_size_over_limits_is_rejected(width: int, height: int) -> None:
     with pytest.raises(OutputTooLargeError, match="limit"):
         check_output_size(width, height, max_side=8192, max_pixels=25_000_000)
+
+
+def test_translate_moves_marker_right_and_down() -> None:
+    result = translate(make_marked_image(), 2, 1, RED_BGR)
+
+    assert result.shape == (HEIGHT, WIDTH, 3)
+    assert tuple(result[1, 2]) == (MARKER, MARKER, MARKER)
+    # Uncovered places: the first 2 columns and the first row.
+    assert all(tuple(pixel) == RED_BGR for pixel in result[:, :2].reshape(-1, 3))
+    assert all(tuple(pixel) == RED_BGR for pixel in result[0])
+
+
+def test_translate_with_negative_shift_uncovers_right_and_bottom() -> None:
+    image = np.full((HEIGHT, WIDTH, 3), 255, dtype=np.uint8)
+
+    result = translate(image, -1, -1, RED_BGR)
+
+    assert tuple(result[HEIGHT - 1, 0]) == RED_BGR
+    assert tuple(result[0, WIDTH - 1]) == RED_BGR
+    assert tuple(result[0, 0]) == (255, 255, 255)
+
+
+def test_translate_by_zero_returns_copy() -> None:
+    image = make_marked_image()
+
+    result = translate(image, 0, 0, RED_BGR)
+
+    np.testing.assert_array_equal(result, image)
+    assert result is not image

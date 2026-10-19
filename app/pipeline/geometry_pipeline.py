@@ -5,7 +5,7 @@ chosen video frame) with the full set of parameters, so changing a parameter
 never processes an already processed result again.
 
 Order of steps:
-  flip -> quarter turn -> rotation -> scale -> grayscale
+  flip -> quarter turn -> rotation -> scale -> translation -> grayscale
 The size of every step that can grow the image is computed and checked
 against the limits in app/settings.py before the step runs.
 Grayscale is last, so every geometric step works on the original colors.
@@ -31,6 +31,7 @@ from app.core.geometry import (
     rotated_size,
     scale,
     scaled_size,
+    translate,
 )
 from app.core.operations import to_grayscale
 
@@ -56,6 +57,13 @@ class ScaleParams(BaseModel):
         return self.mode == ScaleMode.FACTOR and self.factor == 1
 
 
+class TranslationParams(BaseModel):
+    # Pixels; positive dx = right, positive dy = down (image coordinates).
+    # A shift larger than the biggest allowed image only gives the background.
+    dx: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
+    dy: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
+
+
 class GeometryParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
@@ -63,8 +71,10 @@ class GeometryParams(BaseModel):
     quarter_turn: QuarterTurn = QuarterTurn.NONE
     rotation: RotationParams = RotationParams()
     scale: ScaleParams = ScaleParams()
-    # Fills areas not covered by the image (rotation). "#rrggbb", like the
-    # browser's color picker; black by default, the usual neutral background.
+    translation: TranslationParams = TranslationParams()
+    # Fills areas not covered by the image (rotation, translation).
+    # "#rrggbb", like the browser's color picker; black by default, the usual
+    # neutral background.
     background: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
     grayscale: bool = False
 
@@ -131,6 +141,12 @@ def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
         check_limits(new_width, new_height)
         image = scale(image, new_width, new_height, params.scale.interpolation)
         steps.append(make_step("scale", image))
+
+    if params.translation.dx != 0 or params.translation.dy != 0:
+        image = translate(
+            image, params.translation.dx, params.translation.dy, hex_to_bgr(params.background)
+        )
+        steps.append(make_step("translation", image))
 
     if params.grayscale:
         image = to_grayscale(image)

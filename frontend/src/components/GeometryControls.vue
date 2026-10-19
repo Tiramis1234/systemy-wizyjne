@@ -110,6 +110,14 @@ watch(
         </option>
       </select>
     </label>
+    <label>
+      Shift x (px, + right)
+      <input v-model.number="params.translation.dx" type="number" step="1" class="number" />
+    </label>
+    <label>
+      Shift y (px, + down)
+      <input v-model.number="params.translation.dy" type="number" step="1" class="number" />
+    </label>
     <label class="check">
       <input v-model="params.grayscale" type="checkbox" />
       Grayscale (last step)
