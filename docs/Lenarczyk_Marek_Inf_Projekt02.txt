@@ -164,3 +164,39 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
   edges; shift 0 returns an exact copy; in the pipeline scale x2 then shift
   by 3 keeps the 8x12 size and fills the left strip with green;
   dx = 10000 is rejected.
+
+3.5 ROI selection on the preview and cropping  [minimum]
+--------------------------------------------------------
+- The ROI is selected by dragging a rectangle on the Input preview (the base
+  image). The rectangle is shown on the preview, and x, y (top-left corner),
+  width and height in image pixels are shown under the geometry controls,
+  where they can also be typed by hand ("Enter manually" starts from the
+  whole image). "Clear ROI" goes back to the whole image.
+- Preview -> image coordinates (frontend/src/roi.js): the preview is scaled
+  to fit the panel and centered, so a mouse position differs from the image
+  position by a margin and a scale. The bounding rectangle of the <img>
+  element (getBoundingClientRect) is exactly where the picture is drawn, so:
+      x_img = (clientX - img.left) * naturalWidth  / img.width
+      y_img = (clientY - img.top)  * naturalHeight / img.height
+  rounded to whole pixels and clamped to the image (a drag that leaves the
+  preview ends at the edge). The two drag corners give the top-left corner
+  and the size for any drag direction.
+- Crop (app/core/geometry.py crop): image[y:y+h, x:x+w].copy(). It is the
+  FIRST pipeline step, because the ROI is drawn on the base image and its
+  coordinates are only valid before any transformation.
+- The ROI must lie entirely inside the image; it is not clipped silently,
+  because then the result would not have the size the user asked for:
+    empty ROI (click without drag, width or height <= 0)
+        -> 400 "ROI is empty: 0 x 0 px. Select a larger area."
+    ROI outside (e.g. x=600, width=100 on a 640 px wide image)
+        -> 400 "ROI x=600, y=0, 100 x 50 px goes outside the image
+           (640 x 420 px)."
+- Reset removes the ROI (params.roi = None) together with the other
+  parameters; loading a new image or video frame removes it too.
+- Tests: crop returns exactly image[2:4, 1:4] and an independent copy;
+  whole-image ROI allowed; empty and outside ROIs (each edge) rejected; ROI
+  is the first pipeline step; API crop to 130x110, outside -> 400, reset
+  -> roi null. Frontend (Vitest, npm test): a 640x420 image shown at
+  320x210 with a 100/50 px margin - corners map to (0, 0) and (640, 420),
+  10 px on screen = 20 px in the image, outside points are clamped,
+  rounding, drag in both directions, click = empty rectangle.
