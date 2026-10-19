@@ -251,3 +251,25 @@ obraz_testowy.png from P01 (same MD5), so it was not copied twice.
 - Tests: for each method the endpoint returns a PNG of exactly 213x140; the
   comparison uses the base image even after a 90-degree turn of the result;
   9000 px wide -> 400 (limit); width 0 -> 422.
+
+3.7 Saving and loading parameters as JSON  [extra; course rule 4]
+-----------------------------------------------------------------
+- "Save parameters" writes the parameters of the current result (the last
+  ones that worked) to a JSON file on the server, default
+  config/geometry.json; "Load parameters" reads a file, fills the form and
+  the result is recomputed. Endpoints POST /api/config/save and
+  POST /api/config/load (body: {"path": ...}).
+- The file is validated by the same Pydantic model (GeometryParams) as API
+  requests, so a file with a wrong value is rejected with the same message,
+  e.g. "Invalid configuration in bad.json: scale.factor: Input should be
+  greater than 0" (400). Missing file -> 404, not JSON -> 400, directory
+  that does not exist on save -> 400. Values missing in the file get their
+  defaults, so a short hand-written file is valid.
+- config/geometry_example.json: ROI 130x110 at (40, 40), rotation 30
+  degrees on an expanded canvas, scale x2, white background.
+- Docker: ./config is mounted into the backend container, so saved files
+  stay on the host.
+- Tests: save -> load gives equal parameters; the file is indented JSON;
+  partial file gets defaults; missing file, invalid JSON, factor -1 and a
+  JSON list are rejected; saving to a missing directory fails with a
+  message; API round trip and error codes.
