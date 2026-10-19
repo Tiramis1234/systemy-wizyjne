@@ -9,6 +9,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.errors import (
+    ConfigFormatError,
+    ConfigLoadError,
+    ConfigSaveError,
     FrameOutOfRangeError,
     ImageDecodeError,
     ImageEncodeError,
@@ -26,6 +29,7 @@ from app.core.errors import (
 # 503: an opened source (e.g. camera) stopped delivering frames.
 STATUS_CODES: dict[type[Exception], int] = {
     ImageLoadError: 404,
+    ConfigLoadError: 404,
     SourceUnavailableError: 404,
     ImageDecodeError: 400,
     ImageEncodeError: 400,
@@ -34,6 +38,8 @@ STATUS_CODES: dict[type[Exception], int] = {
     InvalidParameterError: 400,
     InvalidRoiError: 400,
     OutputTooLargeError: 400,
+    ConfigFormatError: 400,
+    ConfigSaveError: 400,
     SourceReadError: 503,
 }
 

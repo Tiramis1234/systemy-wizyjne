@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import * as api from './api.js'
 import CameraControls from './components/CameraControls.vue'
 import ComparePanel from './components/ComparePanel.vue'
+import ConfigControls from './components/ConfigControls.vue'
 import GeometryControls from './components/GeometryControls.vue'
 import ImageSourceControls from './components/ImageSourceControls.vue'
 import ImageViewer from './components/ImageViewer.vue'
@@ -129,6 +130,21 @@ function saveResult(path) {
   })
 }
 
+function saveConfig(path) {
+  run(async () => {
+    const saved = await api.saveConfig(path)
+    showInfo(`Saved parameters to ${saved.path}`)
+  })
+}
+
+// The loaded parameters replace the form; the watcher then recomputes the result.
+function loadConfig(path) {
+  run(async () => {
+    params.value = await api.loadConfig(path)
+    showInfo(`Loaded parameters from ${path}`)
+  })
+}
+
 onMounted(() =>
   run(async () => {
     samples.value = await api.listSamples()
@@ -182,6 +198,7 @@ onMounted(() =>
         :disabled="!inputInfo"
         :input="inputInfo"
       />
+      <ConfigControls :disabled="!inputInfo" @save="saveConfig" @load="loadConfig" />
       <ResultControls :disabled="!inputInfo" @reset="resetResult" @save="saveResult" />
     </section>
 

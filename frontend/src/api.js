@@ -64,6 +64,14 @@ export async function fetchInterpolation(method, width, height) {
   return (await request(`/api/geometry/interpolation/${method}?${query}`)).blob()
 }
 
+export function saveConfig(path) {
+  return postJson('/api/config/save', { path })
+}
+
+export function loadConfig(path) {
+  return postJson('/api/config/load', { path })
+}
+
 export async function getGeometryParams() {
   return (await request('/api/geometry/params')).json()
 }

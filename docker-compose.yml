@@ -10,6 +10,7 @@ services:
     volumes:
       - ./data:/app/data:ro
       - ./output:/app/output
+      - ./config:/app/config
 
   frontend:
     build: ./frontend

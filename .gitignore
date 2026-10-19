@@ -228,3 +228,7 @@ Lenarczyk_Marek_Inf_Projekt*.zip
 
 # Personal learning notes from understanding checks (not part of the submission)
 docs/learning/
+
+# Saved parameter files; only the example is part of the project
+config/*
+!config/geometry_example.json
