@@ -10,6 +10,7 @@ from app.pipeline.image_pipeline import (
     Roi,
     RotationParams,
     ScaleParams,
+    ToneParams,
     TranslationParams,
     hex_to_bgr,
     run_pipeline,
@@ -181,3 +182,60 @@ def test_roi_crop_is_the_first_step() -> None:
 
     assert [step.name for step in result.steps] == ["crop to ROI", "quarter turn"]
     assert result.image.shape == (2, 1, 3)
+
+
+def test_default_tone_adds_no_step() -> None:
+    base = np.full((2, 2, 3), 100, dtype=np.uint8)
+
+    result = run_pipeline(base, PipelineParams(tone=ToneParams()))
+
+    assert result.steps == []
+
+
+def test_tone_step_changes_image_and_names_its_values() -> None:
+    base = np.full((2, 2, 3), 100, dtype=np.uint8)
+
+    result = run_pipeline(base, PipelineParams(tone=ToneParams(brightness=50)))
+
+    assert result.image[0, 0].tolist() == [150, 150, 150]
+    assert [step.name for step in result.steps] == [
+        "tone correction (gamma 1, contrast 1, brightness 50)"
+    ]
+
+
+def test_tone_runs_after_grayscale() -> None:
+    base = np.full((2, 2, 3), 100, dtype=np.uint8)
+    params = PipelineParams(grayscale=True, tone=ToneParams(brightness=50))
+
+    result = run_pipeline(base, params)
+
+    assert result.image.ndim == 2
+    assert result.image[0, 0] == 150
+    assert [step.name.split(" (")[0] for step in result.steps] == ["grayscale", "tone correction"]
+
+
+def test_tone_is_always_computed_from_the_base() -> None:
+    base = np.full((2, 2, 3), 100, dtype=np.uint8)
+
+    run_pipeline(base, PipelineParams(tone=ToneParams(brightness=50)))
+    result = run_pipeline(base, PipelineParams(tone=ToneParams(brightness=50)))
+
+    assert result.image[0, 0].tolist() == [150, 150, 150]
+    assert base[0, 0].tolist() == [100, 100, 100]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"gamma": 0},
+        {"gamma": -1},
+        {"gamma": 5.5},
+        {"contrast": -0.1},
+        {"contrast": 3.5},
+        {"brightness": 256},
+        {"brightness": -256},
+    ],
+)
+def test_tone_values_outside_the_ranges_are_rejected(values: dict[str, float]) -> None:
+    with pytest.raises(ValidationError):
+        ToneParams(**values)

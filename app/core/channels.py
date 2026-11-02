@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from app.core.errors import UnsupportedImageError
-from app.core.image_checks import is_gray, require_uint8
+from app.core.image_types import is_gray, require_uint8
 from app.core.operations import to_grayscale
 
 UINT8_MAX = 255

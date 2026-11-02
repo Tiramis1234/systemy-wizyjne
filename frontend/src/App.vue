@@ -13,6 +13,7 @@ import InterpolationPanel from './components/InterpolationPanel.vue'
 import MessageBar from './components/MessageBar.vue'
 import PipelineSteps from './components/PipelineSteps.vue'
 import ResultControls from './components/ResultControls.vue'
+import ToneControls from './components/ToneControls.vue'
 import VideoControls from './components/VideoControls.vue'
 
 const samples = ref([])
@@ -207,6 +208,7 @@ onMounted(() =>
         :disabled="!inputInfo"
         :input="inputInfo"
       />
+      <ToneControls v-if="params" v-model="params.tone" :disabled="!inputInfo" />
       <ConfigControls :disabled="!inputInfo" @save="saveConfig" @load="loadConfig" />
       <ResultControls :disabled="!inputInfo" @reset="resetResult" @save="saveResult" />
     </section>

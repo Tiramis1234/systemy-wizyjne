@@ -6,11 +6,13 @@ never processes an already processed result again.
 
 Order of steps:
   crop to ROI -> flip -> quarter turn -> rotation -> scale -> translation -> grayscale
+  -> tone correction
 The size of every step that can grow the image is computed and checked
 against the limits in app/settings.py before the step runs.
 The ROI is first, because it is drawn on the base image, so its coordinates
-are valid only before any transformation. Grayscale is last, so every
-geometric step works on the original colors.
+are valid only before any transformation. Grayscale follows the geometry, so
+every geometric step works on the original colors. Tone comes after grayscale,
+so with grayscale on it corrects exactly the image that is shown.
 """
 
 from dataclasses import dataclass
@@ -37,6 +39,7 @@ from app.core.geometry import (
     translate,
 )
 from app.core.operations import to_grayscale
+from app.core.tone import adjust_tone
 
 
 class Roi(BaseModel):
@@ -80,6 +83,20 @@ class TranslationParams(BaseModel):
     dy: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
 
 
+class ToneParams(BaseModel):
+    # O = contrast * 255 * (I / 255) ** gamma + brightness; defaults change nothing.
+    # Above 0: 0 gives a constant image, a negative power reverses the curve.
+    # At 5 nearly all mid-tones are already dark, so more gives nothing useful.
+    gamma: float = Field(default=1.0, gt=0, le=5)
+    # Not negative, as that would invert the image. At 3 values over 85 reach 255.
+    contrast: float = Field(default=1.0, ge=0, le=3)
+    # The full uint8 range each way: more cannot change the image further.
+    brightness: int = Field(default=0, ge=-255, le=255)
+
+    def is_identity(self) -> bool:
+        return self.gamma == 1 and self.contrast == 1 and self.brightness == 0
+
+
 class PipelineParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
@@ -94,6 +111,7 @@ class PipelineParams(BaseModel):
     # neutral background.
     background: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
     grayscale: bool = False
+    tone: ToneParams = ToneParams()
 
 
 class Step(BaseModel):
@@ -180,5 +198,14 @@ def run_pipeline(base: np.ndarray, params: PipelineParams) -> PipelineResult:
     if params.grayscale:
         image = to_grayscale(image)
         steps.append(make_step("grayscale", image))
+
+    if not params.tone.is_identity():
+        tone = params.tone
+        image = adjust_tone(image, tone.gamma, tone.contrast, tone.brightness)
+        name = (
+            f"tone correction (gamma {tone.gamma:g}, contrast {tone.contrast:g}, "
+            f"brightness {tone.brightness})"
+        )
+        steps.append(make_step(name, image))
 
     return PipelineResult(image=image, steps=steps)
