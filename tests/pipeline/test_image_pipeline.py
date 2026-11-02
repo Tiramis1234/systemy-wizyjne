@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 from pydantic import ValidationError
@@ -6,6 +7,8 @@ from app.core.errors import OutputTooLargeError
 from app.core.geometry import CanvasMode, FlipMode, Interpolation, QuarterTurn, ScaleMode
 from app.pipeline import image_pipeline
 from app.pipeline.image_pipeline import (
+    EqualizationMethod,
+    EqualizationParams,
     PipelineParams,
     Roi,
     RotationParams,
@@ -239,3 +242,68 @@ def test_tone_is_always_computed_from_the_base() -> None:
 def test_tone_values_outside_the_ranges_are_rejected(values: dict[str, float]) -> None:
     with pytest.raises(ValidationError):
         ToneParams(**values)
+
+
+def ramp_image() -> np.ndarray:
+    ramp = np.linspace(100, 120, 64).astype(np.uint8)
+    return cv2.cvtColor(np.tile(ramp, (64, 1)), cv2.COLOR_GRAY2BGR)
+
+
+def test_default_equalization_adds_no_step() -> None:
+    assert run_pipeline(ramp_image(), PipelineParams()).steps == []
+
+
+def test_step_names_say_the_method_the_space_and_the_channel() -> None:
+    global_method = EqualizationParams(method=EqualizationMethod.GLOBAL)
+    clahe = EqualizationParams(
+        method=EqualizationMethod.CLAHE, clip_limit=3, tile_width=4, tile_height=2
+    )
+
+    result = run_pipeline(ramp_image(), PipelineParams(equalization=global_method))
+    assert result.steps[0].name == "equalizeHist (Lab, channel L)"
+
+    result = run_pipeline(ramp_image(), PipelineParams(equalization=clahe))
+    assert result.steps[0].name == "CLAHE (clipLimit 3, grid 4 x 2, Lab, channel L)"
+
+
+def test_on_a_grayscale_image_equalization_uses_it_directly() -> None:
+    params = PipelineParams(
+        grayscale=True, equalization=EqualizationParams(method=EqualizationMethod.GLOBAL)
+    )
+
+    result = run_pipeline(ramp_image(), params)
+
+    assert result.steps[-1].name == "equalizeHist (grayscale image)"
+    gray = cv2.cvtColor(ramp_image(), cv2.COLOR_BGR2GRAY)
+    assert np.array_equal(result.image, cv2.equalizeHist(gray))
+
+
+def test_equalization_runs_after_tone() -> None:
+    params = PipelineParams(
+        tone=ToneParams(brightness=10),
+        equalization=EqualizationParams(method=EqualizationMethod.GLOBAL),
+    )
+
+    result = run_pipeline(ramp_image(), params)
+
+    assert result.steps[0].name.startswith("tone correction")
+    assert result.steps[1].name.startswith("equalizeHist")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"clip_limit": 0},
+        {"clip_limit": -1},
+        {"clip_limit": 41},
+        {"tile_width": 0},
+        {"tile_height": 0},
+        {"tile_width": 33},
+        {"tile_height": -1},
+        {"tile_width": 1.5},
+        {"method": "unknown"},
+    ],
+)
+def test_equalization_values_outside_the_ranges_are_rejected(values: dict) -> None:
+    with pytest.raises(ValidationError):
+        EqualizationParams(**values)

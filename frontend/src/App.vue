@@ -6,6 +6,7 @@ import CameraControls from './components/CameraControls.vue'
 import ChannelPanel from './components/ChannelPanel.vue'
 import ComparePanel from './components/ComparePanel.vue'
 import ConfigControls from './components/ConfigControls.vue'
+import EqualizationControls from './components/EqualizationControls.vue'
 import GeometryControls from './components/GeometryControls.vue'
 import HistogramPanel from './components/HistogramPanel.vue'
 import ImageSourceControls from './components/ImageSourceControls.vue'
@@ -210,6 +211,7 @@ onMounted(() =>
         :input="inputInfo"
       />
       <ToneControls v-if="params" v-model="params.tone" :disabled="!inputInfo" />
+      <EqualizationControls v-if="params" v-model="params.equalization" :disabled="!inputInfo" />
       <ConfigControls :disabled="!inputInfo" @save="saveConfig" @load="loadConfig" />
       <ResultControls :disabled="!inputInfo" @reset="resetResult" @save="saveResult" />
     </section>

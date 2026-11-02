@@ -6,21 +6,24 @@ never processes an already processed result again.
 
 Order of steps:
   crop to ROI -> flip -> quarter turn -> rotation -> scale -> translation -> grayscale
-  -> tone correction
+  -> tone correction -> histogram equalization
 The size of every step that can grow the image is computed and checked
 against the limits in app/settings.py before the step runs.
 The ROI is first, because it is drawn on the base image, so its coordinates
 are valid only before any transformation. Grayscale follows the geometry, so
 every geometric step works on the original colors. Tone comes after grayscale,
-so with grayscale on it corrects exactly the image that is shown.
+so with grayscale on it corrects exactly the image that is shown. Equalization
+is last, because it adapts to the histogram that the earlier steps produced.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 import numpy as np
 from pydantic import BaseModel, Field
 
 from app import settings
+from app.core.equalization import equalize_clahe, equalize_global
 from app.core.geometry import (
     BGR,
     CanvasMode,
@@ -38,6 +41,7 @@ from app.core.geometry import (
     scaled_size,
     translate,
 )
+from app.core.image_types import is_gray
 from app.core.operations import to_grayscale
 from app.core.tone import adjust_tone
 
@@ -97,6 +101,24 @@ class ToneParams(BaseModel):
         return self.gamma == 1 and self.contrast == 1 and self.brightness == 0
 
 
+class EqualizationMethod(StrEnum):
+    NONE = "none"
+    GLOBAL = "global"
+    CLAHE = "clahe"
+
+
+class EqualizationParams(BaseModel):
+    method: EqualizationMethod = EqualizationMethod.NONE
+    # Used only by CLAHE. 2.0: value from the OpenCV CLAHE tutorial, a moderate gain.
+    # Above 0, because OpenCV treats 0 as "no limit", which amplifies noise without
+    # bound. 40: createCLAHE's own default, a very weak limit.
+    clip_limit: float = Field(default=2.0, gt=0, le=40)
+    # 8 x 8: createCLAHE's default. At least one tile. At 32 a tile of a 640 x 420
+    # image is 20 x 13 px, too small to hold a meaningful histogram.
+    tile_width: int = Field(default=8, ge=1, le=32)
+    tile_height: int = Field(default=8, ge=1, le=32)
+
+
 class PipelineParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
@@ -112,6 +134,7 @@ class PipelineParams(BaseModel):
     background: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
     grayscale: bool = False
     tone: ToneParams = ToneParams()
+    equalization: EqualizationParams = EqualizationParams()
 
 
 class Step(BaseModel):
@@ -149,6 +172,16 @@ def scale_within_limits(
 def make_step(name: str, image: np.ndarray) -> Step:
     height, width = image.shape[:2]
     return Step(name=name, width=width, height=height)
+
+
+def run_equalization(image: np.ndarray, params: EqualizationParams) -> tuple[np.ndarray, str]:
+    """The equalized image and a step name that says what was processed."""
+    target = "grayscale image" if is_gray(image) else "Lab, channel L"
+    if params.method == EqualizationMethod.GLOBAL:
+        return equalize_global(image), f"equalizeHist ({target})"
+    equalized = equalize_clahe(image, params.clip_limit, params.tile_width, params.tile_height)
+    grid = f"{params.tile_width} x {params.tile_height}"
+    return equalized, f"CLAHE (clipLimit {params.clip_limit:g}, grid {grid}, {target})"
 
 
 def run_pipeline(base: np.ndarray, params: PipelineParams) -> PipelineResult:
@@ -206,6 +239,10 @@ def run_pipeline(base: np.ndarray, params: PipelineParams) -> PipelineResult:
             f"tone correction (gamma {tone.gamma:g}, contrast {tone.contrast:g}, "
             f"brightness {tone.brightness})"
         )
+        steps.append(make_step(name, image))
+
+    if params.equalization.method != EqualizationMethod.NONE:
+        image, name = run_equalization(image, params.equalization)
         steps.append(make_step(name, image))
 
     return PipelineResult(image=image, steps=steps)

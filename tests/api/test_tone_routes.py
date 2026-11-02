@@ -50,3 +50,44 @@ def test_changing_parameters_does_not_change_the_input(
         client.post("/api/pipeline/apply", json={"tone": {"gamma": gamma, "brightness": 30}})
 
     assert client.get("/api/workspace/input").content == original
+
+
+def test_equalization_lists_the_step(client: TestClient, sample_image_path: Path) -> None:
+    load_sample(client, sample_image_path)
+
+    response = client.post("/api/pipeline/apply", json={"equalization": {"method": "clahe"}})
+
+    assert response.status_code == 200
+    assert response.json()["steps"][0]["name"].startswith("CLAHE")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"tile_width": 0}, {"tile_height": -2}, {"tile_width": 33}, {"tile_width": "abc"}],
+)
+def test_invalid_grid_gives_readable_message(
+    client: TestClient, sample_image_path: Path, values: dict
+) -> None:
+    load_sample(client, sample_image_path)
+
+    response = client.post(
+        "/api/pipeline/apply", json={"equalization": {"method": "clahe", **values}}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("equalization.tile_")
+
+
+def test_grid_larger_than_the_cropped_image_gives_readable_message(
+    client: TestClient, sample_image_path: Path
+) -> None:
+    load_sample(client, sample_image_path)
+    params = {
+        "roi": {"x": 0, "y": 0, "width": 4, "height": 4},
+        "equalization": {"method": "clahe"},
+    }
+
+    response = client.post("/api/pipeline/apply", json=params)
+
+    assert response.status_code == 400
+    assert "larger than the image" in response.json()["detail"]
