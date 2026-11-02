@@ -22,7 +22,9 @@ docker compose up --build                                          # without cam
 docker compose -f docker-compose.yml -f compose.camera.yaml up --build  # with /dev/video0
 ```
 
-Tests and lint: `uv run pytest`, `uv run ruff check .`
+Tests and lint: `uv run pytest`, `uv run ruff check .`, `cd frontend && npm run test`
+
+P03 comparison table (parameters from `config/`): `uv run python scripts/compare_tone.py`
 
 Stage ZIP: `scripts/make_zip.sh 01` creates `Lenarczyk_Marek_Inf_Projekt01.zip` from the last commit.
 

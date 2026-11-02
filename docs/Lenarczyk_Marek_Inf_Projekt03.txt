@@ -287,3 +287,127 @@ difference between the gray stripes, makes the green circle almost black and
 exposes a square block of MJPEG compression artifacts around it, invisible in the
 input. CLAHE leaves the mean unchanged and only gives a faint halo around the circle.
 
+3.6 Own product photo [minimum]
+-------------------------------
+PENDING: the photo has not been provided yet, so this test has not been run.
+
+3.7 Base image, reset, saving [minimum]
+---------------------------------------
+The base image stays unchanged: Workspace.apply_pipeline always starts from
+workspace.input (test: input PNG identical byte for byte after many parameter
+changes).
+
+Reset test (browser, ciemny.png, CLAHE on): after pressing Reset the histogram
+table showed Input 65.8 / 0.00 % / 0.00 % and Result 65.8 / 0.00 % / 0.00 %, the
+step list showed "no steps: result = base image", and gamma was back to 1.
+Automated test: after gamma 0.5, contrast 2 and CLAHE, the result PNG is
+identical to the input PNG, the result histograms equal the input histograms and
+the parameters are the defaults. Result: passed.
+
+Saving the result to PNG and JPG from P01 works on corrected results (tested).
+Tone and equalization parameters are saved and loaded with the rest of the
+parameters as JSON (tested); P02 files still load.
+
+==============================================================================
+4. REQUIRED MINIMUM VS. EXTRAS
+==============================================================================
+
+The stage brief does not separate a minimum from extensions, so all of it was
+treated as the required minimum:
+- grayscale, B, G, R previews with labels; HSV previews with meaning and ranges,
+- brightness, contrast, gamma with formulas, order and overflow protection,
+- gray and B, G, R histograms before and after, 256 bins, axes, legend, one scale,
+- equalizeHist and CLAHE on the L channel of Lab, with clipLimit and tileGridSize,
+- comparison of the three images, common and per-image parameters,
+- unchanged base image, reset, saving, handling of invalid gamma and grid.
+
+Additions needed to support the above (not separate extras):
+- scripts/compare_tone.py and config/ files, so that the results can be repeated,
+- one pipeline request at a time in the frontend (see section 2).
+
+==============================================================================
+5. TEST CONDITIONS AND RESULTS
+==============================================================================
+
+Automated: uv run pytest: 311 passed, including all tests from P01 and P02.
+npm run test (frontend): 13 passed. uv run ruff check: no problems.
+
+New tests use small synthetic images with known results, for example:
+- 250 + 20 gives 255 and 10 - 20 gives 0, with no wrap-around,
+- gamma 0.5 turns 64 into 128, gamma 2 turns 128 into 64,
+- pure red, green, blue give H = 0, 60, 120,
+- histogram percent is independent of the image size,
+- equalization keeps a and b within rounding tolerance.
+
+Manual test in the browser (Firefox, backend and frontend running):
+
+Valid parameters, ciemny.png:
+  gamma 0.5                   Result mean 126.1, step listed
+  contrast 2.85               Result mean 187.0, 0 % clipped
+  CLAHE 2 / 8 x 8             Result mean 70.2, step names Lab, channel L
+cien.png, CLAHE clipLimit 8:  Result mean 122.5
+Video frame 100, equalizeHist: Result mean 180.4, 0.56 % at 255
+
+Invalid parameters (the message appears, the previous result stays, the
+interface keeps working):
+  gamma = 0      tone.gamma: Input should be greater than 0
+  gamma = -1     tone.gamma: Input should be greater than 0
+  gamma empty    tone.gamma: Input should be a valid number, unable to parse
+                 string as a number
+  grid width 0   equalization.tile_width: Input should be greater than or equal
+                 to 1
+Automated API tests also cover:
+  grid -2, 33, "abc"     HTTP 422 with a message naming the field
+  grid over the image    HTTP 400: "CLAHE grid 8 x 8 is larger than the image
+                         (4 x 4 px)."
+
+Parameter ranges: see sections 3.2 and 3.4.
+
+==============================================================================
+6. PROBLEMS
+==============================================================================
+
+- Late results: with continuous sliders an older request could overwrite a newer
+  result on the backend. Solved with one request at a time (latestRunner.js).
+- The name GeometryParams no longer fit the content; it was renamed in a separate
+  commit, without changing the JSON format.
+- Grayscale had to move from the last step to directly after geometry, so that
+  equalizeHist on a gray image works directly on that image. Geometry results did
+  not change.
+- CLAHE's clipLimit of 0 does not mean "no gain": OpenCV treats it as no limit
+  (checked: the same result as clipLimit 1000), so 0 is rejected.
+- The statistics alone can mislead: harmful CLAHE has no clipped pixels and almost
+  the same mean, yet the image is clearly worse.
+
+==============================================================================
+7. LIMITATIONS
+==============================================================================
+
+- Tone and equalization work after geometry, so the background added by rotation
+  or translation is corrected too and counts in the histograms.
+- With a color image and equalization, the gray histogram of the result is not
+  flat in the way equalizeHist on a gray image is, because L and gray are different
+  measures of brightness.
+- One gamma curve for a whole image cannot remove a position-dependent shadow.
+- One vertical scale is required for comparison, but a tall peak makes small
+  histogram bars low (visible on the flat synthetic images).
+- Only 8-bit images are accepted by these methods.
+- Single user / shared state across browser tabs, as in P01 and P02.
+
+==============================================================================
+8. NEXT STEPS
+==============================================================================
+
+- P04: next methods as further pipeline steps, in the same model and JSON files.
+- Choose the inspection subject for the project charter.
+
+==============================================================================
+9. SCREENSHOTS (assets/ in the ZIP)
+==============================================================================
+
+- assets/p03_ciemny_contrast.png - ciemny.png with contrast 2.85: channels and
+  histograms of input and result, mean 65.8 to 187.0, nothing clipped.
+- assets/p03_cien_clahe_harmful.png - cien.png with CLAHE clipLimit 8, grid 8 x 8:
+  bands and halos on the result although the statistics barely change.
+- assets/p03_video_frame_equalize.png - frame 100 of ruch_testowy.avi with
+  equalizeHist on Lab channel L: compression artifacts around the circle.
