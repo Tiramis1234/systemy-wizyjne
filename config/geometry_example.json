@@ -1,0 +1,27 @@
+{
+  "roi": {
+    "x": 40,
+    "y": 40,
+    "width": 130,
+    "height": 110
+  },
+  "flip": "none",
+  "quarter_turn": 0,
+  "rotation": {
+    "angle": 30.0,
+    "canvas": "expanded"
+  },
+  "scale": {
+    "mode": "factor",
+    "factor": 2.0,
+    "width": null,
+    "height": null,
+    "interpolation": "linear"
+  },
+  "translation": {
+    "dx": 0,
+    "dy": 0
+  },
+  "background": "#ffffff",
+  "grayscale": false
+}

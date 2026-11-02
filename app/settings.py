@@ -12,5 +12,15 @@ SAMPLES_DIR = Path("data/samples")
 # Default directory for saved results; created at startup.
 OUTPUT_DIR = Path("output")
 
+# Default directory for saved parameter files (JSON); created at startup.
+CONFIG_DIR = Path("config")
+
 # Default camera: index 0 is the first video device (/dev/video0 on Linux).
 CAMERA_INDEX = 0
+
+# Limits for the size of a computed result, checked before the operation runs.
+# 8192 px per side: a common maximum texture/canvas size in browsers and GPUs.
+MAX_OUTPUT_SIDE = 8192
+# 25 Mpx: about 75 MB for a 3-channel 8-bit image; a few such images (input,
+# result, PNG encoding) still fit comfortably in memory.
+MAX_OUTPUT_PIXELS = 25_000_000

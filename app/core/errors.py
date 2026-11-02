@@ -39,3 +39,27 @@ class FrameOutOfRangeError(VisionError):
 
 class UnsupportedImageError(VisionError):
     """The image type is valid but not supported by the chosen method."""
+
+
+class InvalidParameterError(VisionError):
+    """A method parameter has a value the method cannot use (e.g. scale factor 0)."""
+
+
+class OutputTooLargeError(VisionError):
+    """The result would exceed the accepted size limits; checked before computing it."""
+
+
+class InvalidRoiError(VisionError):
+    """The region of interest is empty or does not lie inside the image."""
+
+
+class ConfigLoadError(VisionError):
+    """A configuration file cannot be found or read."""
+
+
+class ConfigFormatError(VisionError):
+    """A configuration file is not valid JSON or has invalid parameter values."""
+
+
+class ConfigSaveError(VisionError):
+    """A configuration file could not be written (bad directory, permissions)."""

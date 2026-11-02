@@ -54,8 +54,26 @@ export function resultImageUrl(version) {
   return `/api/workspace/result?v=${version}`
 }
 
-export function applyOperation(operation) {
-  return postJson('/api/workspace/apply', { operation })
+export function applyGeometry(params) {
+  return postJson('/api/geometry/apply', params)
+}
+
+// Base image scaled with one interpolation method, as a Blob (errors keep their message).
+export async function fetchInterpolation(method, width, height) {
+  const query = `width=${width}&height=${height}`
+  return (await request(`/api/geometry/interpolation/${method}?${query}`)).blob()
+}
+
+export function saveConfig(path) {
+  return postJson('/api/config/save', { path })
+}
+
+export function loadConfig(path) {
+  return postJson('/api/config/load', { path })
+}
+
+export async function getGeometryParams() {
+  return (await request('/api/geometry/params')).json()
 }
 
 export function resetResult() {

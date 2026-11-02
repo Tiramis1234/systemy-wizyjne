@@ -1,17 +1,11 @@
 <script setup>
-// Choosing the operation that produces the result, resetting and saving it.
+// Resetting the result and saving it. The result itself comes from the
+// geometry parameters (GeometryControls).
 import { ref } from 'vue'
 import { resultDownloadUrl } from '../api.js'
 
 defineProps({ disabled: Boolean })
-const emit = defineEmits(['apply', 'reset', 'save'])
-
-// Values must match app/core/operations.py::Operation.
-const operations = [
-  { value: 'none', label: 'None (copy of input)' },
-  { value: 'grayscale', label: 'Grayscale' },
-]
-const operation = ref('grayscale')
+const emit = defineEmits(['reset', 'save'])
 
 // Saved on the server; the extension (.png / .jpg) picks the format.
 const savePath = ref('output/result.png')
@@ -20,16 +14,9 @@ const savePath = ref('output/result.png')
 <template>
   <div class="rows">
     <div class="row">
-      <label>
-        Operation
-        <select v-model="operation" :disabled="disabled">
-          <option v-for="op in operations" :key="op.value" :value="op.value">
-            {{ op.label }}
-          </option>
-        </select>
-      </label>
-      <button type="button" :disabled="disabled" @click="emit('apply', operation)">Apply</button>
-      <button type="button" :disabled="disabled" @click="emit('reset')">Reset</button>
+      <button type="button" :disabled="disabled" @click="emit('reset')">
+        Reset (base image, default parameters, no ROI)
+      </button>
     </div>
     <form class="row" @submit.prevent="emit('save', savePath)">
       <input v-model="savePath" :disabled="disabled" aria-label="Save path" />

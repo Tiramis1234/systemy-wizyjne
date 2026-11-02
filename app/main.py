@@ -6,7 +6,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import settings
-from app.api import routes_camera, routes_compare, routes_image, routes_video, routes_workspace
+from app.api import (
+    routes_camera,
+    routes_compare,
+    routes_config,
+    routes_geometry,
+    routes_image,
+    routes_video,
+    routes_workspace,
+)
 from app.api.errors import register_error_handlers
 from app.sources.manager import SourceManager
 from app.workspace import Workspace
@@ -24,10 +32,13 @@ def create_app() -> FastAPI:
     app.state.workspace = Workspace()
     app.state.sources = SourceManager()
     settings.OUTPUT_DIR.mkdir(exist_ok=True)
+    settings.CONFIG_DIR.mkdir(exist_ok=True)
 
     register_error_handlers(app)
     app.include_router(routes_camera.router)
     app.include_router(routes_compare.router)
+    app.include_router(routes_config.router)
+    app.include_router(routes_geometry.router)
     app.include_router(routes_image.router)
     app.include_router(routes_video.router)
     app.include_router(routes_workspace.router)

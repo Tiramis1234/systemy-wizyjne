@@ -1,0 +1,184 @@
+"""Geometry pipeline: all transformation parameters and the fixed order of steps.
+
+The result is always computed from the base image (the loaded image or the
+chosen video frame) with the full set of parameters, so changing a parameter
+never processes an already processed result again.
+
+Order of steps:
+  crop to ROI -> flip -> quarter turn -> rotation -> scale -> translation -> grayscale
+The size of every step that can grow the image is computed and checked
+against the limits in app/settings.py before the step runs.
+The ROI is first, because it is drawn on the base image, so its coordinates
+are valid only before any transformation. Grayscale is last, so every
+geometric step works on the original colors.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+from pydantic import BaseModel, Field
+
+from app import settings
+from app.core.geometry import (
+    BGR,
+    CanvasMode,
+    FlipMode,
+    Interpolation,
+    QuarterTurn,
+    ScaleMode,
+    check_output_size,
+    crop,
+    flip,
+    rotate,
+    rotate_quarter,
+    rotated_size,
+    scale,
+    scaled_size,
+    translate,
+)
+from app.core.operations import to_grayscale
+
+
+class Roi(BaseModel):
+    """Rectangle in base image pixels: top-left corner, width and height.
+
+    No range checks here: crop() checks the ROI against the actual image and
+    explains what is wrong (empty, outside the image).
+    """
+
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+class RotationParams(BaseModel):
+    # Degrees, clockwise. One full turn each way covers every orientation.
+    angle: float = Field(default=0, ge=-360, le=360)
+    # Same size by default, so a small correction does not change the image size.
+    canvas: CanvasMode = CanvasMode.SAME
+
+
+class ScaleParams(BaseModel):
+    mode: ScaleMode = ScaleMode.FACTOR
+    # 1.0 = no change. Must be > 0: 0 gives an empty image, negative has no meaning.
+    factor: float = Field(default=1.0, gt=0)
+    # Used only in "size" mode; no default, because it depends on the image.
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    # LINEAR: OpenCV's default for resize, a good general-purpose compromise.
+    interpolation: Interpolation = Interpolation.LINEAR
+
+    def is_identity(self) -> bool:
+        return self.mode == ScaleMode.FACTOR and self.factor == 1
+
+
+class TranslationParams(BaseModel):
+    # Pixels; positive dx = right, positive dy = down (image coordinates).
+    # A shift larger than the biggest allowed image only gives the background.
+    dx: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
+    dy: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
+
+
+class GeometryParams(BaseModel):
+    """All pipeline parameters. The defaults change nothing (result = base)."""
+
+    roi: Roi | None = None  # None = whole image
+    flip: FlipMode = FlipMode.NONE
+    quarter_turn: QuarterTurn = QuarterTurn.NONE
+    rotation: RotationParams = RotationParams()
+    scale: ScaleParams = ScaleParams()
+    translation: TranslationParams = TranslationParams()
+    # Fills areas not covered by the image (rotation, translation).
+    # "#rrggbb", like the browser's color picker; black by default, the usual
+    # neutral background.
+    background: str = Field(default="#000000", pattern=r"^#[0-9a-fA-F]{6}$")
+    grayscale: bool = False
+
+
+class Step(BaseModel):
+    """One applied step and the size of its output, shown to the user."""
+
+    name: str
+    width: int
+    height: int
+
+
+@dataclass
+class PipelineResult:
+    image: np.ndarray
+    steps: list[Step]
+
+
+def hex_to_bgr(color: str) -> BGR:
+    """ "#rrggbb" -> (b, g, r): the browser gives RGB, OpenCV works in BGR."""
+    red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    return blue, green, red
+
+
+def check_limits(width: int, height: int) -> None:
+    check_output_size(width, height, settings.MAX_OUTPUT_SIDE, settings.MAX_OUTPUT_PIXELS)
+
+
+def scale_within_limits(
+    image: np.ndarray, width: int, height: int, interpolation: Interpolation
+) -> np.ndarray:
+    """Scale to width x height, refusing a size over the limits before scaling."""
+    check_limits(width, height)
+    return scale(image, width, height, interpolation)
+
+
+def make_step(name: str, image: np.ndarray) -> Step:
+    height, width = image.shape[:2]
+    return Step(name=name, width=width, height=height)
+
+
+def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
+    image = base.copy()
+    steps: list[Step] = []
+
+    if params.roi is not None:
+        roi = params.roi
+        image = crop(image, roi.x, roi.y, roi.width, roi.height)
+        steps.append(make_step("crop to ROI", image))
+
+    if params.flip != FlipMode.NONE:
+        image = flip(image, params.flip)
+        steps.append(make_step("flip", image))
+
+    if params.quarter_turn != QuarterTurn.NONE:
+        image = rotate_quarter(image, params.quarter_turn)
+        steps.append(make_step("quarter turn", image))
+
+    if params.rotation.angle != 0:
+        height, width = image.shape[:2]
+        check_limits(*rotated_size(width, height, params.rotation.angle, params.rotation.canvas))
+        image = rotate(
+            image, params.rotation.angle, params.rotation.canvas, hex_to_bgr(params.background)
+        )
+        steps.append(make_step("rotation", image))
+
+    if not params.scale.is_identity():
+        height, width = image.shape[:2]
+        new_width, new_height = scaled_size(
+            width,
+            height,
+            params.scale.mode,
+            params.scale.factor,
+            params.scale.width,
+            params.scale.height,
+        )
+        image = scale_within_limits(image, new_width, new_height, params.scale.interpolation)
+        steps.append(make_step("scale", image))
+
+    if params.translation.dx != 0 or params.translation.dy != 0:
+        image = translate(
+            image, params.translation.dx, params.translation.dy, hex_to_bgr(params.background)
+        )
+        steps.append(make_step("translation", image))
+
+    if params.grayscale:
+        image = to_grayscale(image)
+        steps.append(make_step("grayscale", image))
+
+    return PipelineResult(image=image, steps=steps)

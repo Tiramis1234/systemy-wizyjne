@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
+from app.core.geometry import FlipMode, QuarterTurn
 from app.core.operations import Operation
+from app.pipeline.geometry_pipeline import GeometryParams
 from app.workspace import Workspace
 
 
@@ -60,3 +62,35 @@ def test_reset_restores_result_to_input() -> None:
 def test_apply_without_input_raises() -> None:
     with pytest.raises(LookupError):
         Workspace().apply(Operation.GRAYSCALE)
+
+
+def test_apply_pipeline_computes_result_from_input() -> None:
+    workspace = Workspace()
+    workspace.set_input(np.zeros((4, 6, 3), dtype=np.uint8))
+    params = GeometryParams(quarter_turn=QuarterTurn.CW_90)
+
+    workspace.apply_pipeline(params)
+    workspace.apply_pipeline(params)  # applied twice: still one turn, not two
+
+    assert workspace.require_result().shape == (6, 4, 3)
+    assert workspace.params == params
+
+
+def test_reset_restores_default_params() -> None:
+    workspace = Workspace()
+    workspace.set_input(make_color_image())
+    workspace.apply_pipeline(GeometryParams(flip=FlipMode.BOTH))
+
+    workspace.reset()
+
+    assert workspace.params == GeometryParams()
+
+
+def test_new_input_restores_default_params() -> None:
+    workspace = Workspace()
+    workspace.set_input(make_color_image())
+    workspace.apply_pipeline(GeometryParams(flip=FlipMode.BOTH))
+
+    workspace.set_input(make_color_image())
+
+    assert workspace.params == GeometryParams()
