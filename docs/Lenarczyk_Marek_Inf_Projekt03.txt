@@ -72,3 +72,43 @@ Limitations of H: it is circular, so red appears both near 0 and near 179 and
 looks like two opposite shades in the preview; and for S close to 0 its value
 carries no meaning.
 
+3.2 Brightness, contrast and gamma [minimum]
+--------------------------------------------
+Module app/core/tone.py, form "Tonal correction" (frontend ToneControls).
+
+Formula for every channel value I in 0-255:
+
+    O = alpha * 255 * (I / 255) ^ gamma + beta
+
+Order: gamma -> contrast (alpha) -> brightness (beta). Gamma is first because
+the power needs values in 0-1, which is guaranteed only before the other
+corrections.
+
+Gamma: I / 255 is at most 1, so a power below 1 increases it and a power above
+1 decreases it. gamma < 1 brightens, gamma > 1 darkens, gamma = 1 changes
+nothing. Black (0) and white (255) stay in place, so gamma mainly moves the
+mid-tones, unlike brightness, which shifts all values equally.
+Examples (tested): gamma 0.5 turns 64 into 128, gamma 2 turns 128 into 64.
+
+Overflow protection: uint8 arithmetic wraps around (250 + 20 gives 14). The
+calculation is done in float32, rounded with np.rint, limited with np.clip to
+0-255 and only then converted to uint8. There is one clip at the very end, so
+no value is lost between steps.
+
+Parameter  Default  Range        Why
+gamma      1.0      (0; 5]       1 = no change; 0 gives a constant image, a
+                                 negative power reverses the curve; at 5 the
+                                 value 128 is already 8
+contrast   1.0      [0; 3]       1 = no change; negative inverts the image; at
+                                 3 all values over 85 reach 255
+brightness 0        [-255; 255]  full uint8 range each way
+
+Invalid values: Pydantic rejects them with HTTP 422 and a readable message such
+as "tone.gamma: Input should be greater than 0". core/ checks gamma itself as
+well, because it can be called without the API. The number fields have no
+browser limits on purpose, so a wrong value can be typed; the message appears,
+the last good result stays and the interface keeps working.
+
+Pipeline: tone runs after grayscale, which moved directly behind the geometry.
+Geometry still works on the original colors. An alpha channel is kept unchanged.
+
