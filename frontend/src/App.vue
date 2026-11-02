@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import * as api from './api.js'
+import { createLatestRunner } from './latestRunner.js'
 import CameraControls from './components/CameraControls.vue'
 import ComparePanel from './components/ComparePanel.vue'
 import ConfigControls from './components/ConfigControls.vue'
@@ -66,30 +67,15 @@ async function syncParams() {
   steps.value = []
 }
 
-// A new input resets the result and the parameters (see Workspace.set_input).
-async function onInputLoaded(info, sourceName) {
-  inputInfo.value = info
-  inputVersion.value += 1
-  onResultChanged(info)
-  showInfo(`Loaded ${sourceName}`)
-  await run(syncParams)
-}
-
-// Every request gets a number; an answer to an older request that arrives late
-// is ignored, so the preview always matches the latest parameters.
-let latestRequest = 0
-async function recompute() {
-  const requestNumber = ++latestRequest
-  try {
-    const response = await api.applyPipeline(params.value)
-    if (requestNumber !== latestRequest) return
+// Only one pipeline request runs at a time, and the preview shows the newest parameters.
+const pipelineRunner = createLatestRunner(api.applyPipeline, {
+  onResult(response) {
     onResultChanged(response.result)
     steps.value = response.steps
     message.value = null
-  } catch (error) {
-    if (requestNumber === latestRequest) showError(error)
-  }
-}
+  },
+  onError: showError,
+})
 
 let recomputeTimer = null
 watch(
@@ -101,22 +87,44 @@ watch(
     }
     if (!inputInfo.value) return
     clearTimeout(recomputeTimer)
-    recomputeTimer = setTimeout(recompute, RECOMPUTE_DELAY_MS)
+    recomputeTimer = setTimeout(() => pipelineRunner.request(params.value), RECOMPUTE_DELAY_MS)
   },
   { deep: true },
 )
 
+// Stops planned and running recomputations, so they cannot overwrite what comes next.
+async function stopRecomputing() {
+  clearTimeout(recomputeTimer)
+  await pipelineRunner.cancel()
+}
+
+// A new input resets the result and the parameters (see Workspace.set_input).
+async function onInputLoaded(info, sourceName) {
+  await stopRecomputing()
+  inputInfo.value = info
+  inputVersion.value += 1
+  onResultChanged(info)
+  showInfo(`Loaded ${sourceName}`)
+  await run(syncParams)
+}
+
 function loadPath(path) {
-  run(async () => onInputLoaded(await api.loadImageFromPath(path), path))
+  run(async () => {
+    await stopRecomputing()
+    await onInputLoaded(await api.loadImageFromPath(path), path)
+  })
 }
 
 function upload(file) {
-  run(async () => onInputLoaded(await api.uploadImage(file), file.name))
+  run(async () => {
+    await stopRecomputing()
+    await onInputLoaded(await api.uploadImage(file), file.name)
+  })
 }
 
 function resetResult() {
   run(async () => {
-    clearTimeout(recomputeTimer)
+    await stopRecomputing()
     onResultChanged(await api.resetResult())
     await syncParams()
     showInfo('Reset: base image, default parameters, no ROI')
