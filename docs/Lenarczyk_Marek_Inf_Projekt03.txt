@@ -32,3 +32,43 @@ Changes to existing code:
   older request could finish last and overwrite a newer result, or overwrite
   a reset. A reset or a new image now waits for the running request first.
 
+==============================================================================
+3. IMPLEMENTED FEATURES
+==============================================================================
+
+3.1 Grayscale, BGR and HSV channel previews [minimum]
+-----------------------------------------------------
+Module app/core/channels.py, panel "Color channels" (frontend ChannelPanel).
+The panel shows the channels of the input or of the result, each with a
+caption: name, meaning, data range, and min, max and mean found in the image.
+
+OpenCV functions: cv2.cvtColor (COLOR_BGR2GRAY, COLOR_BGR2HSV for uint8 data),
+cv2.imencode (preview PNG). Channels B, G, R are taken by array indexing.
+
+Channel  Meaning                                   Data range
+Gray     Y = 0.299 R + 0.587 G + 0.114 B           0-255
+B, G, R  amount of blue, green, red light          0-255
+H        color type, degrees / 2, circular         0-179
+S        color purity: 0 = gray, 255 = pure color  0-255
+V        brightness: max(B, G, R)                  0-255
+
+H stops at 179 because uint8 cannot hold 360 degrees, so OpenCV stores
+degrees / 2. Pure red gives H = 0, green H = 60, blue H = 120 (tested).
+
+Data scale and preview scale are separate. channel_data() returns the real
+values, channel_preview() returns what is displayed. Only H differs: preview =
+data * 255 / 179, so that its full range is black to white. Every H caption
+states this, and min, max and mean always refer to the data, not the preview.
+
+Colors stay correct: a channel is shown as a one-channel image, and the color
+images go to the browser through cv2.imencode, which expects BGR. No manual
+channel swap is done.
+
+Other image types: an alpha channel is dropped before the HSV conversion, a
+one-channel image offers only Gray (B, G, R, H, S, V give a readable message),
+an image that is not 8-bit gives a readable message.
+
+Limitations of H: it is circular, so red appears both near 0 and near 179 and
+looks like two opposite shades in the preview; and for S close to 0 its value
+carries no meaning.
+
