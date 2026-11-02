@@ -133,3 +133,36 @@ Module app/core/histogram.py, panel "Histograms before and after correction"
 The P01 fields dark_fraction and bright_fraction stay: they count pixels <= 5
 and >= 250, while black_percent and white_percent count exact values only.
 
+3.4 equalizeHist and CLAHE [minimum]
+------------------------------------
+Module app/core/equalization.py, form "Histogram equalization" (frontend
+EqualizationControls). Functions: cv2.equalizeHist, cv2.createCLAHE,
+cv2.cvtColor (COLOR_BGR2LAB, COLOR_LAB2BGR), cv2.split, cv2.merge.
+
+Chosen color space: Lab, processed channel: L. Channels a and b are kept, and
+the color image is rebuilt from the new L with the old a and b. Equalizing B, G
+and R separately would change their proportions and so the colors. A
+one-channel image is equalized directly, an alpha channel is kept. The name of
+the pipeline step states the space and the channel, for example
+"CLAHE (clipLimit 2, grid 8 x 8, Lab, channel L)".
+
+Parameter    Default  Range     Why
+clip_limit   2.0      (0; 40]   2.0 comes from the OpenCV CLAHE tutorial and is a
+                                moderate gain; OpenCV treats 0 as "no limit",
+                                which amplifies noise without bound; 40 is
+                                createCLAHE's own default, a very weak limit
+tile_width,  8        1-32      8 x 8 is createCLAHE's default; at 32 a tile of
+tile_height                     a 640 x 420 image is 20 x 13 px, too small to
+                                hold a meaningful histogram
+
+Invalid values: a grid outside 1-32, a non-integer grid or an empty field give
+HTTP 422 with a message like "equalization.tile_width: Input should be greater
+than or equal to 1". A grid larger than the image can be known only when the
+image is known (for example after a small ROI), so core/ checks it and returns
+HTTP 400 with a message giving both sizes. core/ also checks a grid below 1 and
+a clip limit of 0 or less.
+
+Pipeline order: ... -> grayscale -> tone -> equalization. Equalization is last
+because it adapts to the histogram that the earlier steps produced. With
+grayscale on, equalization works directly on the gray image.
+
