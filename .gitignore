@@ -232,3 +232,5 @@ docs/learning/
 # Saved parameter files; only the example is part of the project
 config/*
 !config/geometry_example.json
+!config/tone_*.json
+!config/equalize_*.json

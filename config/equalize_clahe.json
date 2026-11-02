@@ -1,0 +1,3 @@
+{
+  "equalization": { "method": "clahe", "clip_limit": 2.0, "tile_width": 8, "tile_height": 8 }
+}
