@@ -136,3 +136,7 @@ export async function getChannels(source) {
 export function channelImageUrl(source, channel, version) {
   return `/api/channels/${source}/${channel}?v=${version}`
 }
+
+export async function getHistograms() {
+  return (await request('/api/histograms')).json()
+}

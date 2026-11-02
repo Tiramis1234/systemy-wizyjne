@@ -49,3 +49,12 @@ def test_color_image_uses_luminance() -> None:
 def test_non_8_bit_image_is_rejected() -> None:
     with pytest.raises(UnsupportedImageError, match="8-bit"):
         brightness_stats(np.zeros((2, 2), dtype=np.uint16))
+
+
+def test_black_and_white_percent_count_exact_values_only() -> None:
+    gray = np.array([[0, 0, 1, 254], [255, 128, 128, 128]], dtype=np.uint8)
+
+    stats = brightness_stats(gray)
+
+    assert stats.black_percent == 25  # 2 of 8 pixels are exactly 0, not 1
+    assert stats.white_percent == 12.5  # 1 of 8 pixels is exactly 255, not 254

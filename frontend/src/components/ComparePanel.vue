@@ -57,6 +57,11 @@ async function store(slot) {
             <dd>{{ percent(comparison[slot].dark_fraction) }}</dd>
             <dt>Bright pixels (≥ 250)</dt>
             <dd>{{ percent(comparison[slot].bright_fraction) }}</dd>
+            <dt>Pixels = 0 / = 255</dt>
+            <dd>
+              {{ comparison[slot].black_percent.toFixed(2) }} % /
+              {{ comparison[slot].white_percent.toFixed(2) }} %
+            </dd>
           </dl>
         </template>
         <span v-else class="empty">Not stored yet</span>

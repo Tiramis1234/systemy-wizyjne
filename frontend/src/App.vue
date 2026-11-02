@@ -7,6 +7,7 @@ import ChannelPanel from './components/ChannelPanel.vue'
 import ComparePanel from './components/ComparePanel.vue'
 import ConfigControls from './components/ConfigControls.vue'
 import GeometryControls from './components/GeometryControls.vue'
+import HistogramPanel from './components/HistogramPanel.vue'
 import ImageSourceControls from './components/ImageSourceControls.vue'
 import ImageViewer from './components/ImageViewer.vue'
 import InterpolationPanel from './components/InterpolationPanel.vue'
@@ -231,6 +232,13 @@ onMounted(() =>
     <PipelineSteps :input="inputInfo" :steps="steps" />
 
     <ChannelPanel
+      :disabled="!inputInfo"
+      :input-version="inputVersion"
+      :result-version="resultVersion"
+      @error="showError"
+    />
+
+    <HistogramPanel
       :disabled="!inputInfo"
       :input-version="inputVersion"
       :result-version="resultVersion"

@@ -29,6 +29,8 @@ class BrightnessStats:
     max: int
     dark_fraction: float  # share of pixels <= DARK_LIMIT (underexposed)
     bright_fraction: float  # share of pixels >= BRIGHT_LIMIT (overexposed)
+    black_percent: float  # percent of pixels exactly 0: shadow detail certainly lost
+    white_percent: float  # percent of pixels exactly 255: highlight detail certainly lost
     histogram: list[int]  # pixel counts in HISTOGRAM_BINS equal bins over 0-255
 
 
@@ -46,5 +48,7 @@ def brightness_stats(image: np.ndarray) -> BrightnessStats:
         max=int(gray.max()),
         dark_fraction=float(np.mean(gray <= DARK_LIMIT)),
         bright_fraction=float(np.mean(gray >= BRIGHT_LIMIT)),
+        black_percent=float(np.mean(gray == 0) * 100),
+        white_percent=float(np.mean(gray == 255) * 100),
         histogram=histogram.tolist(),
     )
