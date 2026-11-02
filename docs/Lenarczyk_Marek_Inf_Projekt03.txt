@@ -1,0 +1,34 @@
+MACHINE VISION SYSTEMS - PROJECT STAGE P03
+Author: Marek Lenarczyk
+Group: 5
+Stage: P03 - color, tonal correction and histograms
+Branch: feature/p03-tone
+
+==============================================================================
+1. STAGE GOAL
+==============================================================================
+
+Extend the P02 application with color channel previews (B, G, R and H, S, V),
+brightness, contrast and gamma correction, intensity histograms before and
+after the correction, global histogram equalization and CLAHE. The base image
+stays unchanged: every change of a parameter computes the result again from
+the base image.
+
+==============================================================================
+2. PROGRESS SINCE P02
+==============================================================================
+
+Everything from P01 and P02 is kept and all earlier tests still pass.
+
+Changes to existing code:
+- GeometryParams is now PipelineParams and geometry_pipeline.py is now
+  image_pipeline.py, because the pipeline is no longer geometry only.
+  POST /api/geometry/apply and GET /api/geometry/params moved to
+  /api/pipeline/*; the interpolation comparison stays under /api/geometry.
+  The JSON format stays flat and new fields have defaults, so files saved in
+  P02 still load (test: config/geometry_example.json).
+- The frontend sends one pipeline request at a time (latestRunner.js). The
+  backend stores the result of every request, so with continuous sliders an
+  older request could finish last and overwrite a newer result, or overwrite
+  a reset. A reset or a new image now waits for the running request first.
+
