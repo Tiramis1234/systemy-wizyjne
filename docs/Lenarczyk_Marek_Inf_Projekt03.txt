@@ -166,3 +166,124 @@ Pipeline order: ... -> grayscale -> tone -> equalization. Equalization is last
 because it adapts to the histogram that the earlier steps produced. With
 grayscale on, equalization works directly on the gray image.
 
+3.5 Comparison of the test images [minimum]
+-------------------------------------------
+Data: data/samples/bazowy.png, ciemny.png, cien.png from the course package: the
+same synthetic scene under three lightings, 640 x 420, 3 channels, uint8.
+Parameter sets are saved in config/ (tone_*.json, equalize_*.json) and can be
+loaded in the application. The table below is printed by
+scripts/compare_tone.py, which uses the same pipeline as the application.
+
+Parameters:
+  common tone     gamma 0.6, contrast 1.2, brightness 0, the same for all images
+  own tone        bazowy: gamma 1.2, contrast 1.05, brightness 0
+                  ciemny: gamma 1.0, contrast 2.85, brightness 0
+                  cien:   gamma 0.65, contrast 1.05, brightness 0
+  equalizeHist    Lab, channel L
+  CLAHE 2 / 8x8   clipLimit 2.0, tileGridSize 8 x 8, Lab, channel L
+  harmful tone    gamma 0.3, contrast 2.0, brightness 0
+  harmful CLAHE   clipLimit 8.0, tileGridSize 8 x 8, Lab, channel L
+
+All values are computed on the grayscale image. Peak = most frequent gray value.
+
+Image   Variant          Mean  % = 0 % = 255  Min  Peak  Max
+bazowy  input           189.3   0.00    0.00   60   233  233
+bazowy  common tone     223.9   0.00   72.02  128   255  255
+bazowy  own tone        192.0   0.00    0.00   47   241  241
+bazowy  equalizeHist    189.6   6.51    0.00    0   254  254
+bazowy  CLAHE 2 / 8x8   191.2   0.00    0.00   63   234  234
+bazowy  harmful tone    255.0   0.00  100.00  255   255  255
+bazowy  harmful CLAHE   191.8   0.00    0.00   63   235  235
+ciemny  input            65.8   0.00    0.00   21    81   81
+ciemny  common tone     132.3   0.00    0.00   68   154  154
+ciemny  own tone        187.0   0.00    0.00   60   230  230
+ciemny  equalizeHist    191.1   6.51   72.02    0   255  255
+ciemny  CLAHE 2 / 8x8    70.2   0.00    0.00   23    87   87
+ciemny  harmful tone    250.6   0.00   72.02  226   255  255
+ciemny  harmful CLAHE    74.3   0.00    0.00   25    93   96
+cien    input           129.3   0.00    0.00   26    41  233
+cien    common tone     190.8   0.00   24.72   78   255  255
+cien    own tone        165.8   0.00    0.00   61   242  252
+cien    equalizeHist    121.1   0.41    0.00    0    33  254
+cien    CLAHE 2 / 8x8   128.3   0.00    0.00   25    38  236
+cien    harmful tone    254.0   0.00   92.79  229   255  255
+cien    harmful CLAHE   122.5   0.00    0.00   18   170  244
+
+Same parameters for all images. The common set suits only the dark image: on
+ciemny the histogram moves from 21-81 to 68-154 with nothing clipped and the
+shapes become clearly visible. On bazowy, 72.02 % of pixels become exactly 255:
+this is the whole background, whose gray value 233 was already high, so the
+peak moves into the last bin and its small tint is lost. On cien 24.72 % become
+255, the brightest part of the background. One set cannot fit images whose
+histograms lie in different places.
+
+Parameters chosen per image:
+- bazowy is already well exposed (mean 189.3, nothing clipped). A small gamma
+  above 1 only deepens the colors and dark shapes: range 60-233 becomes 47-241,
+  without clipping.
+- ciemny: its range 21-81 is the range of bazowy, 60-233, divided by about 2.86,
+  so the darkening is a multiplication and contrast alone reverses it. With
+  contrast 2.85 the histogram has the range 60-230, the mean 187.0 is close to
+  bazowy's 189.3, the colors look like those of bazowy and nothing is clipped.
+- cien: gamma 0.65 lifts the dark left side (min 26 to 61) and a small contrast
+  gain restores the difference to the bright side, max 252 with nothing clipped.
+  The gradient itself stays, and the colors on the right side look paler. A single
+  curve for the whole image cannot remove a shadow that depends on the position.
+
+equalizeHist vs CLAHE:
+- bazowy has only 6 gray levels. equalizeHist maps them far apart: the ring and
+  dark rectangle go to almost black (6.51 % at exactly 0) and the colored shapes
+  become much darker and more saturated. Detail in the dark shapes is lost, and
+  the image looks worse than the input. CLAHE changes it very little.
+- ciemny: equalizeHist gives a mean of 191.1, close to the desired one, but only
+  because the 72 % background peak went to 255 (72.02 % clipped) and the ring to 0
+  (6.51 %). Shapes stand out strongly, but their relation to the original tones
+  and the colors are not preserved. CLAHE with clipLimit 2 hardly helps here (mean
+  70.2): flat tiles have nearly one-value histograms, which the limit keeps from
+  being stretched. For this image, contrast is the correct tool.
+- cien: equalizeHist darkens the left side further (min 0, 0.41 % at 0) and does
+  not remove the gradient, because it applies one mapping to the whole image.
+  CLAHE 2 / 8x8 works locally: the mean stays at 128.3, but the smooth background
+  shows visible blotches at the scale of the tiles.
+
+Side effects:
+- Lost highlights: common and harmful tone, equalizeHist on ciemny (see % = 255).
+- Lost shadows: equalizeHist on bazowy, ciemny and slightly on cien (see % = 0).
+- Color changes: tone corrections work on B, G, R together and so also change
+  saturation: gamma below 1 and high contrast make colors paler. Equalization
+  keeps a and b, but changing L alone still changes how a color looks, and values
+  outside the BGR range are clipped when converting back. This is visible on
+  bazowy, where the colors get darker and stronger after equalizeHist.
+- Noise: the test images are synthetic without random noise, so noise amplification
+  shows as enhanced fine structure. The vertical bands of the cien gradient
+  are faint at the input and strongly visible with clipLimit 8. On the video frame
+  below, equalizeHist exposes JPEG compression artifacts.
+
+Example of an improvement: ciemny with contrast 2.85 (mean 65.8 to 187.0, nothing
+clipped, histogram range widened from 60 to 170 levels). Shapes and colors can be
+told apart, and the image closely resembles bazowy.
+
+Examples of a correction that makes the result worse:
+- bazowy with harmful tone (gamma 0.3, contrast 2): every pixel becomes 255 (mean
+  255.0, 100.00 % at 255). Gamma 0.3 already raises the darkest value 60 to 165,
+  and contrast 2 pushes all values over 255. The scene is entirely lost, and this
+  cannot be undone from the result.
+- cien with harmful CLAHE (clipLimit 8): the mean barely changes (122.5) and no
+  pixel is exactly 0 or 255, so the statistics alone look harmless, but the image has
+  strong bands and halos around the shapes. The high limit allows nearly flat
+  tiles to be stretched, so small differences of a few gray levels are amplified.
+  The statistics must be read together with the image.
+
+Video frame (data/samples/ruch_testowy.avi, frame 100, "Use frame as input"):
+
+Variant                       Mean  % = 0 % = 255  Min  Peak  Max
+input                        205.9   0.00    0.00   89   185  232
+gamma 0.6                    223.8   0.00    0.00  125   210  241
+equalizeHist                 180.4   0.00    0.56    4   122  255
+CLAHE 2 / 8x8                205.9   0.00    0.00   66   231  235
+
+Gamma 0.6 brightens the frame without clipping. equalizeHist strongly raises the
+difference between the gray stripes, makes the green circle almost black and
+exposes a square block of MJPEG compression artifacts around it, invisible in the
+input. CLAHE leaves the mean unchanged and only gives a faint halo around the circle.
+
