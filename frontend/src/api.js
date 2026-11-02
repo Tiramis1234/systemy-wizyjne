@@ -128,3 +128,11 @@ export async function getComparison() {
 export function comparisonImageUrl(slot, version) {
   return `/api/compare/${slot}/image?v=${version}`
 }
+
+export async function getChannels(source) {
+  return (await request(`/api/channels/${source}`)).json()
+}
+
+export function channelImageUrl(source, channel, version) {
+  return `/api/channels/${source}/${channel}?v=${version}`
+}

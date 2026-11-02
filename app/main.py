@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app import settings
 from app.api import (
     routes_camera,
+    routes_channels,
     routes_compare,
     routes_config,
     routes_geometry,
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(routes_camera.router)
+    app.include_router(routes_channels.router)
     app.include_router(routes_compare.router)
     app.include_router(routes_config.router)
     app.include_router(routes_geometry.router)

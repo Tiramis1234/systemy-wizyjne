@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import * as api from './api.js'
 import { createLatestRunner } from './latestRunner.js'
 import CameraControls from './components/CameraControls.vue'
+import ChannelPanel from './components/ChannelPanel.vue'
 import ComparePanel from './components/ComparePanel.vue'
 import ConfigControls from './components/ConfigControls.vue'
 import GeometryControls from './components/GeometryControls.vue'
@@ -226,6 +227,13 @@ onMounted(() =>
       />
     </div>
     <PipelineSteps :input="inputInfo" :steps="steps" />
+
+    <ChannelPanel
+      :disabled="!inputInfo"
+      :input-version="inputVersion"
+      :result-version="resultVersion"
+      @error="showError"
+    />
 
     <InterpolationPanel
       :disabled="!inputInfo"
