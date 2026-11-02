@@ -5,11 +5,11 @@ import pytest
 from app.config.params_io import load_params, save_params
 from app.core.errors import ConfigFormatError, ConfigLoadError, ConfigSaveError
 from app.core.geometry import CanvasMode, FlipMode
-from app.pipeline.geometry_pipeline import GeometryParams, Roi, RotationParams
+from app.pipeline.image_pipeline import PipelineParams, Roi, RotationParams
 
 
-def make_params() -> GeometryParams:
-    return GeometryParams(
+def make_params() -> PipelineParams:
+    return PipelineParams(
         roi=Roi(x=1, y=2, width=30, height=40),
         flip=FlipMode.VERTICAL,
         rotation=RotationParams(angle=12.5, canvas=CanvasMode.EXPANDED),
@@ -62,3 +62,10 @@ def test_load_invalid_content_raises(tmp_path: Path, content: str) -> None:
 def test_save_to_missing_directory_raises(tmp_path: Path) -> None:
     with pytest.raises(ConfigSaveError):
         save_params(make_params(), tmp_path / "no_such_dir" / "geometry.json")
+
+
+def test_example_config_from_p02_still_loads() -> None:
+    # Files saved before later stages added parameters must stay valid.
+    params = load_params(Path("config/geometry_example.json"))
+
+    assert params.rotation.angle == 30

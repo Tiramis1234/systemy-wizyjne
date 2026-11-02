@@ -7,7 +7,7 @@ def test_save_then_load_returns_the_same_params(client: TestClient, tmp_path: Pa
     path = str(tmp_path / "geometry.json")
     params = {"quarter_turn": 270, "background": "#00ff00", "translation": {"dx": 5, "dy": -3}}
     client.post("/api/image/load", json={"path": "data/samples/obraz_testowy.png"})
-    client.post("/api/geometry/apply", json=params)
+    client.post("/api/pipeline/apply", json=params)
 
     saved = client.post("/api/config/save", json={"path": path})
     loaded = client.post("/api/config/load", json={"path": path})

@@ -1,4 +1,4 @@
-"""Geometry pipeline: all transformation parameters and the fixed order of steps.
+"""Image pipeline: all processing parameters and the fixed order of steps.
 
 The result is always computed from the base image (the loaded image or the
 chosen video frame) with the full set of parameters, so changing a parameter
@@ -80,7 +80,7 @@ class TranslationParams(BaseModel):
     dy: int = Field(default=0, ge=-settings.MAX_OUTPUT_SIDE, le=settings.MAX_OUTPUT_SIDE)
 
 
-class GeometryParams(BaseModel):
+class PipelineParams(BaseModel):
     """All pipeline parameters. The defaults change nothing (result = base)."""
 
     roi: Roi | None = None  # None = whole image
@@ -133,7 +133,7 @@ def make_step(name: str, image: np.ndarray) -> Step:
     return Step(name=name, width=width, height=height)
 
 
-def run_pipeline(base: np.ndarray, params: GeometryParams) -> PipelineResult:
+def run_pipeline(base: np.ndarray, params: PipelineParams) -> PipelineResult:
     image = base.copy()
     steps: list[Step] = []
 

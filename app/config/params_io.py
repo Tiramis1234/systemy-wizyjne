@@ -1,6 +1,6 @@
-"""Saving and loading the geometry parameters as JSON files.
+"""Saving and loading the pipeline parameters as JSON files.
 
-GeometryParams is a Pydantic model, so the same model that validates API
+PipelineParams is a Pydantic model, so the same model that validates API
 requests also validates a loaded file: a file with a wrong value is rejected
 with the same kind of message as a wrong request.
 """
@@ -10,20 +10,20 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.core.errors import ConfigFormatError, ConfigLoadError, ConfigSaveError
-from app.pipeline.geometry_pipeline import GeometryParams
+from app.pipeline.image_pipeline import PipelineParams
 
 # Indented JSON, so a saved file can be read and edited by hand.
 JSON_INDENT = 2
 
 
-def save_params(params: GeometryParams, path: Path) -> None:
+def save_params(params: PipelineParams, path: Path) -> None:
     try:
         path.write_text(params.model_dump_json(indent=JSON_INDENT), encoding="utf-8")
     except OSError as error:
         raise ConfigSaveError(f"Cannot write {path}: {error.strerror}") from error
 
 
-def load_params(path: Path) -> GeometryParams:
+def load_params(path: Path) -> PipelineParams:
     if not path.is_file():
         raise ConfigLoadError(f"Configuration file does not exist: {path}")
     try:
@@ -32,7 +32,7 @@ def load_params(path: Path) -> GeometryParams:
         raise ConfigLoadError(f"Cannot read {path}: {error}") from error
     try:
         # Values missing in the file get their defaults from the model.
-        return GeometryParams.model_validate_json(text)
+        return PipelineParams.model_validate_json(text)
     except ValidationError as error:
         raise ConfigFormatError(f"Invalid configuration in {path}: {describe(error)}") from error
 

@@ -4,9 +4,9 @@ from pydantic import ValidationError
 
 from app.core.errors import OutputTooLargeError
 from app.core.geometry import CanvasMode, FlipMode, Interpolation, QuarterTurn, ScaleMode
-from app.pipeline import geometry_pipeline
-from app.pipeline.geometry_pipeline import (
-    GeometryParams,
+from app.pipeline import image_pipeline
+from app.pipeline.image_pipeline import (
+    PipelineParams,
     Roi,
     RotationParams,
     ScaleParams,
@@ -26,7 +26,7 @@ def make_image() -> np.ndarray:
 def test_default_params_return_copy_of_base() -> None:
     base = make_image()
 
-    result = run_pipeline(base, GeometryParams())
+    result = run_pipeline(base, PipelineParams())
 
     np.testing.assert_array_equal(result.image, base)
     assert result.image is not base
@@ -34,7 +34,7 @@ def test_default_params_return_copy_of_base() -> None:
 
 
 def test_flip_runs_before_quarter_turn() -> None:
-    params = GeometryParams(flip=FlipMode.HORIZONTAL, quarter_turn=QuarterTurn.CW_90)
+    params = PipelineParams(flip=FlipMode.HORIZONTAL, quarter_turn=QuarterTurn.CW_90)
 
     result = run_pipeline(make_image(), params)
 
@@ -46,7 +46,7 @@ def test_flip_runs_before_quarter_turn() -> None:
 
 
 def test_steps_report_output_size() -> None:
-    params = GeometryParams(quarter_turn=QuarterTurn.CW_90)
+    params = PipelineParams(quarter_turn=QuarterTurn.CW_90)
 
     result = run_pipeline(make_image(), params)
 
@@ -55,7 +55,7 @@ def test_steps_report_output_size() -> None:
 
 
 def test_grayscale_is_last_step() -> None:
-    params = GeometryParams(flip=FlipMode.VERTICAL, grayscale=True)
+    params = PipelineParams(flip=FlipMode.VERTICAL, grayscale=True)
 
     result = run_pipeline(make_image(), params)
 
@@ -66,7 +66,7 @@ def test_grayscale_is_last_step() -> None:
 def test_running_twice_gives_the_same_result() -> None:
     # The result is always computed from the base, so it never stacks up.
     base = make_image()
-    params = GeometryParams(quarter_turn=QuarterTurn.CW_90)
+    params = PipelineParams(quarter_turn=QuarterTurn.CW_90)
 
     first = run_pipeline(base, params)
     second = run_pipeline(base, params)
@@ -77,13 +77,13 @@ def test_running_twice_gives_the_same_result() -> None:
 def test_run_pipeline_does_not_modify_base() -> None:
     base = make_image()
 
-    run_pipeline(base, GeometryParams(flip=FlipMode.BOTH, quarter_turn=QuarterTurn.CW_180))
+    run_pipeline(base, PipelineParams(flip=FlipMode.BOTH, quarter_turn=QuarterTurn.CW_180))
 
     np.testing.assert_array_equal(base, make_image())
 
 
 def test_rotation_step_uses_background_color() -> None:
-    params = GeometryParams(
+    params = PipelineParams(
         rotation=RotationParams(angle=45, canvas=CanvasMode.EXPANDED), background="#ff0000"
     )
 
@@ -101,7 +101,7 @@ def test_hex_to_bgr_reverses_channel_order() -> None:
 @pytest.mark.parametrize("color", ["red", "#12345", "#gggggg"])
 def test_invalid_background_is_rejected(color: str) -> None:
     with pytest.raises(ValidationError):
-        GeometryParams(background=color)
+        PipelineParams(background=color)
 
 
 def test_angle_outside_range_is_rejected() -> None:
@@ -110,7 +110,7 @@ def test_angle_outside_range_is_rejected() -> None:
 
 
 def test_scale_step_by_factor() -> None:
-    params = GeometryParams(scale=ScaleParams(factor=2, interpolation=Interpolation.NEAREST))
+    params = PipelineParams(scale=ScaleParams(factor=2, interpolation=Interpolation.NEAREST))
 
     result = run_pipeline(make_image(), params)
 
@@ -119,7 +119,7 @@ def test_scale_step_by_factor() -> None:
 
 
 def test_scale_step_by_size() -> None:
-    params = GeometryParams(scale=ScaleParams(mode=ScaleMode.SIZE, width=5, height=3))
+    params = PipelineParams(scale=ScaleParams(mode=ScaleMode.SIZE, width=5, height=3))
 
     result = run_pipeline(make_image(), params)
 
@@ -128,9 +128,9 @@ def test_scale_step_by_size() -> None:
 
 def test_too_large_result_is_rejected_before_resizing(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.setattr(geometry_pipeline, "scale", lambda *args: calls.append(args))
+    monkeypatch.setattr(image_pipeline, "scale", lambda *args: calls.append(args))
     # 640 x 420 x 20 = 12800 x 8400: over 8192 px per side.
-    params = GeometryParams(scale=ScaleParams(factor=20))
+    params = PipelineParams(scale=ScaleParams(factor=20))
 
     with pytest.raises(OutputTooLargeError):
         run_pipeline(np.zeros((420, 640, 3), dtype=np.uint8), params)
@@ -140,7 +140,7 @@ def test_too_large_result_is_rejected_before_resizing(monkeypatch: pytest.Monkey
 
 def test_expanded_rotation_is_checked_against_limits() -> None:
     # 8000 x 10 fits, but turned by 45 degrees the canvas is 5664 x 5664 = 32 Mpx.
-    params = GeometryParams(rotation=RotationParams(angle=45, canvas=CanvasMode.EXPANDED))
+    params = PipelineParams(rotation=RotationParams(angle=45, canvas=CanvasMode.EXPANDED))
 
     with pytest.raises(OutputTooLargeError):
         run_pipeline(np.zeros((10, 8000), dtype=np.uint8), params)
@@ -153,7 +153,7 @@ def test_non_positive_factor_is_rejected_by_params(factor: float) -> None:
 
 
 def test_translation_is_applied_after_scaling_and_keeps_size() -> None:
-    params = GeometryParams(
+    params = PipelineParams(
         scale=ScaleParams(factor=2, interpolation=Interpolation.NEAREST),
         translation=TranslationParams(dx=3, dy=0),
         background="#00ff00",
@@ -175,7 +175,7 @@ def test_translation_beyond_limits_is_rejected() -> None:
 def test_roi_crop_is_the_first_step() -> None:
     # The ROI is drawn on the base image, so it must be cut out before any
     # transformation changes the coordinates.
-    params = GeometryParams(roi=Roi(x=0, y=0, width=2, height=1), quarter_turn=QuarterTurn.CW_90)
+    params = PipelineParams(roi=Roi(x=0, y=0, width=2, height=1), quarter_turn=QuarterTurn.CW_90)
 
     result = run_pipeline(make_image(), params)
 

@@ -12,6 +12,7 @@ from app.api import (
     routes_config,
     routes_geometry,
     routes_image,
+    routes_pipeline,
     routes_video,
     routes_workspace,
 )
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_config.router)
     app.include_router(routes_geometry.router)
     app.include_router(routes_image.router)
+    app.include_router(routes_pipeline.router)
     app.include_router(routes_video.router)
     app.include_router(routes_workspace.router)
 

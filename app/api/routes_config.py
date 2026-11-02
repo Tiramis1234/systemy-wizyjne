@@ -1,4 +1,4 @@
-"""Saving the current geometry parameters to JSON and loading them back."""
+"""Saving the current pipeline parameters to JSON and loading them back."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from app.api.dependencies import WorkspaceDep
 from app.api.schemas import PathRequest, SavedResponse
 from app.config.params_io import load_params, save_params
-from app.pipeline.geometry_pipeline import GeometryParams
+from app.pipeline.image_pipeline import PipelineParams
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -21,6 +21,6 @@ def save_config(request: PathRequest, workspace: WorkspaceDep) -> SavedResponse:
 
 
 @router.post("/load")
-def load_config(request: PathRequest) -> GeometryParams:
+def load_config(request: PathRequest) -> PipelineParams:
     """Read and validate a file; the interface then applies the parameters."""
     return load_params(Path(request.path))

@@ -7,7 +7,7 @@ It holds no web logic, only the images the user is working on.
 import numpy as np
 
 from app.core.operations import Operation, apply_operation
-from app.pipeline.geometry_pipeline import GeometryParams, Step, run_pipeline
+from app.pipeline.image_pipeline import PipelineParams, Step, run_pipeline
 
 
 class Workspace:
@@ -17,14 +17,14 @@ class Workspace:
         # Named copies of earlier inputs, e.g. "A" and "B" for the lighting test.
         self.snapshots: dict[str, np.ndarray] = {}
         # Parameters that produced the current result; defaults = no change.
-        self.params = GeometryParams()
+        self.params = PipelineParams()
 
     def set_input(self, image: np.ndarray) -> None:
         # Copies, so later changes to the caller's array cannot affect the workspace.
         self.input = image.copy()
         self.result = image.copy()
         # Parameters of the previous image (e.g. its ROI) may not fit the new one.
-        self.params = GeometryParams()
+        self.params = PipelineParams()
 
     def require_input(self) -> np.ndarray:
         if self.input is None:
@@ -40,7 +40,7 @@ class Workspace:
         # Always computed from the input, so operations do not stack up.
         self.result = apply_operation(self.require_input(), operation)
 
-    def apply_pipeline(self, params: GeometryParams) -> list[Step]:
+    def apply_pipeline(self, params: PipelineParams) -> list[Step]:
         """Compute the result from the input with all parameters; return the steps."""
         pipeline_result = run_pipeline(self.require_input(), params)
         # Stored only after success, so a failed step leaves the old result and params.
@@ -50,7 +50,7 @@ class Workspace:
 
     def reset(self) -> None:
         self.result = self.require_input().copy()
-        self.params = GeometryParams()
+        self.params = PipelineParams()
 
     def store_snapshot(self, name: str) -> np.ndarray:
         """Keep a copy of the current input under a name and return it."""

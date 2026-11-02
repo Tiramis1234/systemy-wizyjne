@@ -27,7 +27,7 @@ const inputVersion = ref(0) // bumped after every change, forces the <img> to re
 const resultInfo = ref(null)
 const resultVersion = ref(0)
 
-// Geometry parameters; the backend owns the defaults, so they are fetched, not copied here.
+// Pipeline parameters; the backend owns the defaults, so they are fetched, not copied here.
 const params = ref(null)
 const steps = ref([])
 
@@ -62,7 +62,7 @@ function onResultChanged(info) {
 let syncingParams = false
 async function syncParams() {
   syncingParams = true
-  params.value = await api.getGeometryParams()
+  params.value = await api.getPipelineParams()
   steps.value = []
 }
 
@@ -81,7 +81,7 @@ let latestRequest = 0
 async function recompute() {
   const requestNumber = ++latestRequest
   try {
-    const response = await api.applyGeometry(params.value)
+    const response = await api.applyPipeline(params.value)
     if (requestNumber !== latestRequest) return
     onResultChanged(response.result)
     steps.value = response.steps

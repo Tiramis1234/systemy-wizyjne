@@ -1,34 +1,16 @@
-"""Geometry pipeline: applying parameters to the input, comparing interpolations."""
+"""Comparing interpolation methods on the base image."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel
 
 from app.api.dependencies import WorkspaceDep
 from app.api.routes_workspace import PREVIEW_FORMAT, png_response
 from app.core.geometry import Interpolation
-from app.core.image_info import ImageInfo, describe_image
 from app.core.image_io import encode_image
-from app.pipeline.geometry_pipeline import GeometryParams, Step, scale_within_limits
+from app.pipeline.image_pipeline import scale_within_limits
 
 router = APIRouter(prefix="/api/geometry", tags=["geometry"])
-
-
-class GeometryResponse(BaseModel):
-    result: ImageInfo
-    steps: list[Step]
-
-
-@router.post("/apply")
-def apply_geometry(params: GeometryParams, workspace: WorkspaceDep) -> GeometryResponse:
-    steps = workspace.apply_pipeline(params)
-    return GeometryResponse(result=describe_image(workspace.require_result()), steps=steps)
-
-
-@router.get("/params")
-def get_params(workspace: WorkspaceDep) -> GeometryParams:
-    return workspace.params
 
 
 @router.get("/interpolation/{interpolation}")
