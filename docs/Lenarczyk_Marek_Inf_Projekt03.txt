@@ -112,3 +112,24 @@ the last good result stays and the interface keeps working.
 Pipeline: tone runs after grayscale, which moved directly behind the geometry.
 Geometry still works on the original colors. An alpha channel is kept unchanged.
 
+3.3 Histograms before and after correction [minimum]
+----------------------------------------------------
+Module app/core/histogram.py, panel "Histograms before and after correction"
+(frontend HistogramPanel, ToneHistogram). Function: cv2.calcHist.
+
+- Eight charts: gray, B, G, R for the input and the same four for the result.
+- 256 bins, one per value of 8-bit data. calcHist's upper limit is exclusive, so
+  the range is [0, 256] for the value 255 to count.
+- Horizontal axis: intensity value 0-255. Vertical axis: share of pixels in
+  percent, not a count, because geometry steps can change the number of pixels.
+- Every chart has labelled axes and a legend with the color of its series.
+- All eight charts use one vertical scale: y_max, the highest bar of all
+  histograms, computed by the backend.
+- A table above the charts gives, for the input and the result, the mean
+  intensity and the percent of pixels equal to exactly 0 and exactly 255,
+  computed on the grayscale image (BrightnessStats, which also serves the P01
+  lighting comparison).
+
+The P01 fields dark_fraction and bright_fraction stay: they count pixels <= 5
+and >= 250, while black_percent and white_percent count exact values only.
+
