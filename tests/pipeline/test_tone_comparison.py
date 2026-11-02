@@ -25,6 +25,7 @@ def test_measure_gives_mean_and_exact_black_and_white_percent() -> None:
     assert row.mean == pytest.approx(113.75)
     assert row.black_percent == 25
     assert row.white_percent == 25
+    assert (row.minimum, row.peak, row.maximum) == (0, 100, 255)
 
 
 def test_measure_runs_the_pipeline() -> None:

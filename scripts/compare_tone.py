@@ -33,12 +33,16 @@ def print_row(image: str, variant: str, params: PipelineParams) -> None:
     base = load_image(ROOT / "data" / "samples" / f"{image}.png")
     row = measure(base, params)
     print(
-        f"{image:<8}{variant:<16}{row.mean:>7.1f}{row.black_percent:>9.2f}{row.white_percent:>9.2f}"
+        f"{image:<8}{variant:<15}{row.mean:>6.1f}{row.black_percent:>7.2f}{row.white_percent:>8.2f}"
+        f"{row.minimum:>5}{row.peak:>6}{row.maximum:>5}"
     )
 
 
 def main() -> None:
-    print(f"{'Image':<8}{'Variant':<16}{'Mean':>7}{'% = 0':>9}{'% = 255':>9}")
+    print(
+        f"{'Image':<8}{'Variant':<15}{'Mean':>6}{'% = 0':>7}{'% = 255':>8}"
+        f"{'Min':>5}{'Peak':>6}{'Max':>5}"
+    )
     for image in IMAGES:
         print_row(image, "input", PipelineParams())
         for variant, config in CONFIGS.items():

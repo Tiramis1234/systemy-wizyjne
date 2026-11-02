@@ -141,7 +141,7 @@ watch(
     </label>
     <label class="check">
       <input v-model="params.grayscale" type="checkbox" />
-      Grayscale (last step)
+      Grayscale (after geometry)
     </label>
   </fieldset>
 </template>
