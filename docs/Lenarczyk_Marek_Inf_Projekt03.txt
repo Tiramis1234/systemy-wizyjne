@@ -289,7 +289,37 @@ input. CLAHE leaves the mean unchanged and only gives a faint halo around the ci
 
 3.6 Own product photo [minimum]
 -------------------------------
-PENDING: the photo has not been provided yet, so this test has not been run.
+Substitute image, not a product photo: this test used a desktop wallpaper,
+blue-flowers.jpg (hydrangea flowers, 4096 x 2736, 3 channels, uint8, loaded from
+a path outside the repository). No product was photographed, so the requirement
+is only partly met: the methods ran on a real photo from outside the course data,
+but nothing here says how they behave on the inspected product.
+
+The photo is dark and almost one color (blue-gray): much of it is deep shadow
+between the flowers, with bright petals above it. The dark gray peak at 22 holds
+about 5 % of the pixels. Values come from the same pipeline function as in
+section 3.5 (measure in app/pipeline/tone_comparison.py), on the grayscale image.
+
+Variant                       Mean  % = 0 % = 255  Min  Peak  Max
+input                         79.6   0.00    0.00   13    22  221
+gamma 0.7                    108.5   0.00    0.00   31    46  231
+harmful tone (0.3, 2.0)      253.8   0.00   85.93  207   255  255
+equalizeHist                 124.1   0.00    0.00    1    18  255
+CLAHE 2 / 8x8                 96.4   0.00    0.00    3    17  254
+CLAHE 8 / 8x8                113.1   0.00    0.00    1    22  255
+
+Visual assessment was done on previews reduced to 820 px wide, so noise and
+pixel-level detail were not assessed.
+- gamma 0.7 is the safest choice: shadows and flowers become easier to see and
+  nothing is clipped, but the image looks paler and flatter. The result histogram
+  has comb-like gaps: dark values are stretched apart, and an 8-bit image has no
+  values to fill the space between them.
+- equalizeHist gives the strongest global contrast: some petals become nearly
+  white and the gaps between flowers stay very dark.
+- CLAHE 2 / 8x8 separates the petals well and keeps the deep shadows, so the image
+  has more depth than with gamma, at a smaller gain in the mean.
+- CLAHE 8 / 8x8 goes too far: the mean is higher, but petals look harsh and grainy.
+- The harmful tone set from section 3.5 turns 85.93 % of the pixels into 255.
 
 3.7 Base image, reset, saving [minimum]
 ---------------------------------------
@@ -320,6 +350,8 @@ treated as the required minimum:
 - equalizeHist and CLAHE on the L channel of Lab, with clipLimit and tileGridSize,
 - comparison of the three images, common and per-image parameters,
 - unchanged base image, reset, saving, handling of invalid gamma and grid.
+
+Not fully met: the own product photo. A wallpaper was used instead (section 3.6).
 
 Additions needed to support the above (not separate extras):
 - scripts/compare_tone.py and config/ files, so that the results can be repeated,
@@ -356,6 +388,14 @@ interface keeps working):
                  string as a number
   grid width 0   equalization.tile_width: Input should be greater than or equal
                  to 1
+Own image (blue-flowers.jpg), gamma 0.7, headless Firefox driven by a script:
+  result                      Result mean 108.5, the same as in section 3.6
+  Download PNG                4096 x 2736, mean 108.5
+  Download JPG                4096 x 2736, mean 108.4 (lossy compression)
+  Save parameters             JSON file written with gamma 0.7
+  Reset                       gamma 1, Result mean 79.6, equal to Input
+  Load parameters             gamma 0.7, Result mean 108.5 again
+
 Automated API tests also cover:
   grid -2, 33, "abc"     HTTP 422 with a message naming the field
   grid over the image    HTTP 400: "CLAHE grid 8 x 8 is larger than the image
@@ -392,6 +432,8 @@ Parameter ranges: see sections 3.2 and 3.4.
 - One vertical scale is required for comparison, but a tall peak makes small
   histogram bars low (visible on the flat synthetic images).
 - Only 8-bit images are accepted by these methods.
+- No real product was tested. The own image in section 3.6 is a wallpaper.
+- The camera was not tested in this stage.
 - Single user / shared state across browser tabs, as in P01 and P02.
 
 ==============================================================================
@@ -400,6 +442,7 @@ Parameter ranges: see sections 3.2 and 3.4.
 
 - P04: next methods as further pipeline steps, in the same model and JSON files.
 - Choose the inspection subject for the project charter.
+- Repeat the test from section 3.6 on a photo of the chosen product.
 
 ==============================================================================
 9. SCREENSHOTS (assets/ in the ZIP)
@@ -411,3 +454,6 @@ Parameter ranges: see sections 3.2 and 3.4.
   bands and halos on the result although the statistics barely change.
 - assets/p03_video_frame_equalize.png - frame 100 of ruch_testowy.avi with
   equalizeHist on Lab channel L: compression artifacts around the circle.
+- assets/p03_own_image.png - wallpaper blue-flowers.jpg (substitute for a product
+  photo) with gamma 0.7: channels and histograms, mean 79.6 to 108.5, nothing
+  clipped, comb-like gaps in the result histogram.
