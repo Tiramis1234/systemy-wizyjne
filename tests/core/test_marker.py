@@ -2,8 +2,14 @@ import cv2
 import numpy as np
 import pytest
 
-from app.core.errors import UnsupportedImageError
-from app.core.marker import HsvRange, find_marker, segment_marker
+from app.core.errors import InvalidParameterError, UnsupportedImageError
+from app.core.marker import (
+    HsvRange,
+    HsvTolerance,
+    find_marker,
+    range_from_sample,
+    segment_marker,
+)
 
 WIDTH, HEIGHT = 160, 120
 BLUE = (255, 0, 0)  # BGR; pure blue is H = 120, S = 255, V = 255
@@ -99,3 +105,61 @@ def test_blob_smaller_than_min_area_is_not_a_marker() -> None:
     mask = segment_marker(frame_with_circle((40, 30), 5, BLUE), BLUE_RANGE)
 
     assert find_marker(mask, min_area=500) is None
+
+
+TOLERANCE = HsvTolerance(h=10, s=60, v=60)
+
+
+def test_picked_range_is_centered_on_the_clicked_color() -> None:
+    image = frame_with_circle((40, 30), 10, BLUE)  # H = 120, S = 255, V = 255
+
+    picked = range_from_sample(image, x=40, y=30, radius=2, tolerance=TOLERANCE)
+
+    assert (picked.h_min, picked.h_max) == (110, 130)
+    # 255 + 60 does not fit in 0-255, so the upper limits stop at 255.
+    assert (picked.s_min, picked.s_max) == (195, 255)
+    assert (picked.v_min, picked.v_max) == (195, 255)
+
+
+def test_picked_range_finds_the_clicked_marker() -> None:
+    image = frame_with_circle((40, 30), 10, (200, 120, 30))  # a less pure blue
+
+    picked = range_from_sample(image, x=40, y=30, radius=2, tolerance=TOLERANCE)
+    marker = find_marker(segment_marker(image, picked), min_area=50)
+
+    assert marker is not None
+    assert marker.x == pytest.approx(40, abs=0.5)
+
+
+def test_picked_hue_range_wraps_around_zero_for_red() -> None:
+    image = frame_with_circle((40, 30), 10, RED)  # H = 0
+
+    picked = range_from_sample(image, x=40, y=30, radius=2, tolerance=TOLERANCE)
+
+    assert (picked.h_min, picked.h_max) == (170, 10)
+    assert segment_marker(image, picked)[30, 40] == 255
+
+
+def test_pick_uses_the_median_so_a_few_odd_pixels_do_not_matter() -> None:
+    image = frame_with_circle((40, 30), 10, BLUE)
+    image[30, 41] = (255, 255, 255)  # a white reflection next to the click
+
+    picked = range_from_sample(image, x=40, y=30, radius=2, tolerance=TOLERANCE)
+
+    assert (picked.h_min, picked.h_max) == (110, 130)
+
+
+def test_pick_window_is_cut_at_the_image_border() -> None:
+    image = np.full((HEIGHT, WIDTH, 3), BLUE, dtype=np.uint8)
+
+    picked = range_from_sample(image, x=0, y=0, radius=5, tolerance=TOLERANCE)
+
+    assert (picked.h_min, picked.h_max) == (110, 130)
+
+
+@pytest.mark.parametrize(("x", "y"), [(-1, 10), (10, -1), (WIDTH, 10), (10, HEIGHT)])
+def test_pick_outside_the_image_is_an_error(x: int, y: int) -> None:
+    image = frame_with_circle((40, 30), 10, BLUE)
+
+    with pytest.raises(InvalidParameterError, match="outside"):
+        range_from_sample(image, x=x, y=y, radius=2, tolerance=TOLERANCE)
