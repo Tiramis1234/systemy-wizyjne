@@ -100,6 +100,13 @@ class MarkerTracker:
             with self._lock:
                 self.message = message
 
+    def preview(self, source: FrameSource) -> TrackResult:
+        """Process one frame without sending it: for tuning before the start."""
+        result = track_frame(source.read(), self.params)
+        with self._lock:
+            self.latest = result
+        return result
+
     def snapshot(self) -> tuple[TrackResult | None, str, int]:
         """The latest result, message and packet count, read together."""
         with self._lock:

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Response
 
-from app.api.dependencies import SourcesDep, WorkspaceDep
+from app.api.dependencies import SourcesDep, TrackerDep, WorkspaceDep
 from app.api.routes_workspace import PREVIEW_FORMAT, png_response
 from app.api.schemas import CameraInfo, CameraRequest
 from app.core.image_info import ImageInfo, describe_image
@@ -13,7 +13,9 @@ router = APIRouter(prefix="/api/camera", tags=["camera"])
 
 
 @router.post("/open")
-def open_camera(request: CameraRequest, sources: SourcesDep) -> CameraInfo:
+def open_camera(request: CameraRequest, sources: SourcesDep, tracker: TrackerDep) -> CameraInfo:
+    # The tracking thread reads the camera, so it ends before the camera changes.
+    tracker.stop()
     # Release the previous source first: if it is the same camera, it must be
     # free before it can be opened again.
     sources.close()
@@ -37,6 +39,7 @@ def capture_frame(sources: SourcesDep, workspace: WorkspaceDep) -> ImageInfo:
 
 
 @router.post("/close")
-def close_camera(sources: SourcesDep) -> dict[str, str]:
+def close_camera(sources: SourcesDep, tracker: TrackerDep) -> dict[str, str]:
+    tracker.stop()
     sources.close()
     return {"status": "closed"}

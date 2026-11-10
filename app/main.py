@@ -15,18 +15,22 @@ from app.api import (
     routes_histogram,
     routes_image,
     routes_pipeline,
+    routes_tracking,
     routes_video,
     routes_workspace,
 )
 from app.api.errors import register_error_handlers
 from app.sources.manager import SourceManager
+from app.tracking.tracker import MarkerTracker
 from app.workspace import Workspace
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
-    # On shutdown: release the open video/camera so the device is freed.
+    # On shutdown: end the tracking thread first (it reads the camera), then
+    # release the open video/camera so the device is freed.
+    app.state.tracker.stop()
     app.state.sources.close()
 
 
@@ -34,6 +38,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Machine Vision Systems", lifespan=lifespan)
     app.state.workspace = Workspace()
     app.state.sources = SourceManager()
+    app.state.tracker = MarkerTracker()
+    app.state.tracking_port = None
     settings.OUTPUT_DIR.mkdir(exist_ok=True)
     settings.CONFIG_DIR.mkdir(exist_ok=True)
 
@@ -46,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_histogram.router)
     app.include_router(routes_image.router)
     app.include_router(routes_pipeline.router)
+    app.include_router(routes_tracking.router)
     app.include_router(routes_video.router)
     app.include_router(routes_workspace.router)
 
