@@ -124,3 +124,24 @@ image is not modified.
 Tests (tests/core/test_marker_grid.py): points assigned to cells including
 both borders, cell centers, all centers inside 0-1, grid lines and marks drawn
 in the expected places, input left unchanged.
+
+3.4 Sending the position over UDP
+---------------------------------
+Module app/outputs/udp_position_sender.py: encode_packet() builds the packet,
+UdpPositionSender owns the socket (socket.AF_INET, socket.SOCK_DGRAM) and
+counts sent packets. It is separate from app/core (no network code there) and
+from app/api (no HTTP involved).
+
+Packet: JSON text {"u": 0.4375, "v": 0.5625}, or {"u": null, "v": null} when
+the marker is not visible. The second form matters: for the game "no marker"
+is different from STOP, and a missing packet for 0.3 s is a lost signal.
+
+Target address: 127.0.0.1:5055 (app/settings.py, GAME_HOST and GAME_PORT), the
+values built into the game.
+
+UDP has no connection and no confirmation. That fits: a lost position is
+replaced by the next one, and the tracking can start before the game.
+
+Tests (tests/outputs/test_udp_position_sender.py): packet content with a
+position and without a marker, a real datagram received by a local socket on a
+free port, packet counter, sending with no listener does not fail.
