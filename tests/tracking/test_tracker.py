@@ -12,7 +12,7 @@ from app.tracking.tracker import MarkerTracker
 
 WIDTH, HEIGHT = 160, 120
 BLUE = (255, 0, 0)
-PARAMS = MarkerParams(min_area=50, mirror=False)
+PARAMS = MarkerParams(min_area=50, mirror=False, grid_size=8)
 # Far longer than one loop of the tracker; a failing test ends instead of hanging.
 WAIT_TIMEOUT_S = 2.0
 

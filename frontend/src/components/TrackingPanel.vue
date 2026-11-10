@@ -178,7 +178,16 @@ onBeforeUnmount(() => {
           <input v-model="params.mirror" type="checkbox" @change="sendParams" />
           Mirror (left ↔ right)
         </label>
-        <span class="hint">Grid: {{ params.grid_size }} × {{ params.grid_size }}</span>
+        <label>
+          Grid (parts per axis)
+          <input
+            v-model.number="params.grid_size"
+            type="number"
+            min="1"
+            max="64"
+            @change="sendParams"
+          />
+        </label>
       </div>
       <div class="row">
         <input v-model="configPath" class="path" aria-label="Marker configuration path" />

@@ -30,10 +30,10 @@ def game() -> Iterator[socket.socket]:
         yield sock
 
 
-def test_default_params_describe_an_eight_by_eight_grid(client: TestClient) -> None:
+def test_default_params_describe_a_three_by_three_grid(client: TestClient) -> None:
     body = client.get("/api/tracking/params").json()
 
-    assert body["grid_size"] == 8
+    assert body["grid_size"] == 3
     assert body["mirror"] is True
     assert body["hsv_range"]["h_min"] == 100
 
@@ -94,7 +94,7 @@ def test_picking_a_color_sets_the_range_and_finds_the_marker(
     client: TestClient, camera: None
 ) -> None:
     # The fake frame is uniformly gray (H = 0, S = 0, V = 77), so after picking
-    # its color the whole 64 x 48 frame is the marker, centered in cell (3, 3).
+    # its color the whole 64 x 48 frame is the marker, centered in the middle cell.
     params = client.get("/api/tracking/params").json()
     params["min_area"] = 50
     client.put("/api/tracking/params", json=params)
@@ -106,8 +106,8 @@ def test_picking_a_color_sets_the_range_and_finds_the_marker(
     assert picked.status_code == 200
     assert picked.json()["hsv_range"]["v_min"] == 17
     assert picked.json()["hsv_range"]["v_max"] == 137
-    assert status["cell"] == {"col": 3, "row": 3}
-    assert status["position"] == {"u": 0.4375, "v": 0.4375}
+    assert status["cell"] == {"col": 1, "row": 1}
+    assert status["position"] == {"u": 0.5, "v": 0.5}
     assert status["command"] == "STOP"
 
 
@@ -191,7 +191,7 @@ def test_loading_an_invalid_marker_file_returns_400(client: TestClient, tmp_path
 
     assert response.status_code == 400
     assert "grid_size" in response.json()["detail"]
-    assert client.get("/api/tracking/params").json()["grid_size"] == 8
+    assert client.get("/api/tracking/params").json()["grid_size"] == 3
 
 
 def test_loading_a_missing_marker_file_returns_404(client: TestClient, tmp_path: Path) -> None:
@@ -204,4 +204,4 @@ def test_shipped_blue_marker_config_is_valid(client: TestClient) -> None:
     response = client.post("/api/tracking/config/load", json={"path": "config/marker_blue.json"})
 
     assert response.status_code == 200
-    assert response.json()["grid_size"] == 8
+    assert response.json()["grid_size"] == 3

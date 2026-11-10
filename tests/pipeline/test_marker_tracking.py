@@ -14,7 +14,8 @@ WIDTH, HEIGHT = 160, 120  # one cell of the 8 x 8 grid is 20 x 15 px
 BLUE = (255, 0, 0)
 GREEN = (0, 255, 0)
 # Small synthetic frames: the default min_area is meant for a real camera frame.
-PARAMS = MarkerParams(min_area=50, mirror=False)
+# An 8 x 8 grid here, so the tests also cover a grid finer than the default.
+PARAMS = MarkerParams(min_area=50, mirror=False, grid_size=8)
 
 
 def frame_with_circle(center: tuple[int, int], color: tuple[int, int, int] = BLUE) -> np.ndarray:
@@ -114,5 +115,26 @@ def test_picking_uses_the_mirrored_preview_coordinates() -> None:
     assert track_frame(frame, picked).cell == GridCell(col=6, row=6)
 
 
-def test_default_grid_is_eight_by_eight() -> None:
-    assert MarkerParams().grid_size == 8
+def test_default_grid_is_three_by_three() -> None:
+    assert MarkerParams().grid_size == 3
+
+
+@pytest.mark.parametrize(
+    ("center", "cell", "direction"),
+    [
+        ((20, 20), GridCell(col=0, row=0), (-1, -1)),
+        ((80, 20), GridCell(col=1, row=0), (0, -1)),
+        ((140, 60), GridCell(col=2, row=1), (1, 0)),
+        ((80, 60), GridCell(col=1, row=1), (0, 0)),
+        ((20, 100), GridCell(col=0, row=2), (-1, 1)),
+    ],
+)
+def test_each_cell_of_the_default_grid_is_one_game_command(
+    center: tuple[int, int], cell: GridCell, direction: tuple[int, int]
+) -> None:
+    params = MarkerParams(min_area=50, mirror=False)
+
+    result = track_frame(frame_with_circle(center), params)
+
+    assert result.cell == cell
+    assert result.direction == direction

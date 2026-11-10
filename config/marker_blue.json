@@ -8,7 +8,7 @@
     "v_max": 255
   },
   "min_area": 300,
-  "grid_size": 8,
+  "grid_size": 3,
   "mirror": true,
   "pick_radius": 5,
   "pick_tolerance": {

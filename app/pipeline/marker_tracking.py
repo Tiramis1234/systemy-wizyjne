@@ -41,9 +41,12 @@ class MarkerParams(BaseModel):
     # 20 px wide: about 3% of the width of a 640 x 480 frame. Smaller blobs of
     # the marker color are usually background details, not the marker.
     min_area: int = Field(default=300, ge=1)
-    # 8 parts per axis: the game thresholds 0.25 and 0.75 are 2/8 and 6/8, so
-    # they fall exactly on grid lines.
-    grid_size: int = Field(default=8, ge=1, le=64)
+    # 3 parts per axis = the 3 x 3 zones of the game: the centers of the cells
+    # are 1/6, 1/2 and 5/6, i.e. below 0.25, between the thresholds and above
+    # 0.75. One cell is exactly one command (e.g. top-left = left + up, middle
+    # = STOP), and large cells are easy to hit and hold with the marker.
+    # A finer grid (e.g. 8: thresholds 2/8 and 6/8 lie on its lines) works too.
+    grid_size: int = Field(default=3, ge=1, le=64)
     # A camera facing the user shows them like a stranger, not like a mirror:
     # moving the hand right moves it left in the image. Flipping the frame makes
     # the marker (and the probe in the game) follow the hand.
