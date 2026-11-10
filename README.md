@@ -26,6 +26,23 @@ Tests and lint: `uv run pytest`, `uv run ruff check .`, `cd frontend && npm run 
 
 P03 comparison table (parameters from `config/`): `uv run python scripts/compare_tone.py`
 
+## Marker tracking and the SYGNAŁ / 08 game (P04)
+
+The game listens for UDP packets on `127.0.0.1:5055` only, so the backend must
+run on the same machine **outside Docker** (a container has its own localhost):
+
+```bash
+wine Sygnal_08_Student.exe            # the game (Windows program); or run it on Windows
+uv run fastapi dev app/main.py        # backend, not in Docker
+cd frontend && npm run dev            # frontend
+```
+
+In the app: Camera → Start → "Marker tracking (game control)" → click the marker
+on the preview to pick its color → "Start sending". The frame is divided into an
+8 × 8 grid; the two outer columns/rows move the probe, the middle four mean STOP.
+
+Without the game, the packets can be watched with `nc -u -l 127.0.0.1 5055`.
+
 Stage ZIP: `scripts/make_zip.sh 01` creates `Lenarczyk_Marek_Inf_Projekt01.zip` from the last commit.
 
 ## Schedule

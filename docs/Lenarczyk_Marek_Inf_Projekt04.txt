@@ -257,3 +257,64 @@ current parameters stay unchanged (tested); a missing file gives 404.
 
 Tests: save then load gives the same parameters (module and API), invalid
 file, missing file, the shipped config/marker_blue.json is valid.
+
+3.9 Tracking panel in the interface
+-----------------------------------
+Frontend: components/TrackingPanel.vue, shown in the Camera tab after ticking
+"Marker tracking (game control)". It replaces the plain camera preview, so the
+camera is not read by two previews at once.
+
+- Preview of what the backend sees: the frame with the grid, the reported
+  cell and the marker center, or the binary color mask (switch "View").
+- A click on the preview picks the marker color. The click is converted to a
+  pixel of the frame with previewToImage() from roi.js (the same function as
+  for the ROI in P02) and sent to POST /api/tracking/pick.
+- Fields for the six HSV limits, the click tolerance, min_area and mirror;
+  every change is sent to the backend, which validates it.
+- Save / load of the marker parameters (default path config/marker_blue.json).
+- Port, "Start sending" / "Stop sending".
+- Status from the backend: sending or not, packets sent, game command,
+  explanation (marker center, area, cell, u and v) and the loop message.
+
+The panel refreshes 10 times per second. This affects only what the user
+sees: the packets are sent by the backend loop (3.6), also when the browser
+is hidden behind the game window. The panel contains no detection logic; the
+cell, u, v and the game command all come from the backend.
+
+==============================================================================
+4. HOW TO RUN WITH THE GAME
+==============================================================================
+
+The game binds to 127.0.0.1 only, so the backend must run on the same
+computer and outside Docker (a container has its own localhost):
+
+  wine Sygnal_08_Student.exe         (or the game started on Windows)
+  uv run fastapi dev app/main.py
+  cd frontend && npm run dev
+
+Camera -> Start -> "Marker tracking (game control)" -> click the marker ->
+"Start sending". Without the game the packets can be watched with
+  nc -u -l 127.0.0.1 5055
+
+==============================================================================
+5. TESTS
+==============================================================================
+
+uv run pytest: 390 tests pass (321 from P01-P03 unchanged, 69 new).
+cd frontend && npm run test: 13 tests pass; npm run build succeeds.
+uv run ruff check . and uv run ruff format --check . report nothing.
+
+Not yet done: a run with the real camera and the game (results, screenshots
+and the chosen HSV range for the real marker will be added here).
+
+==============================================================================
+6. LIMITATIONS
+==============================================================================
+
+- The backend in Docker cannot reach the game on 127.0.0.1.
+- One marker only: the largest blob of the chosen color. A larger object of
+  the same color in the background wins over the marker.
+- A fixed HSV range does not follow strong lighting changes; the color has to
+  be picked again.
+- Picking a noisy color lying exactly on the hue border 179/0 can be
+  inaccurate (plain median of H).
