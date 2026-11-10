@@ -178,3 +178,33 @@ Tests (tests/pipeline/test_marker_tracking.py): position = cell center, no
 marker, mirror flips left/right only, command for positions on both sides of
 each threshold, explanation text, picking a color changes only the HSV range
 and works on the mirrored preview, default grid 8.
+
+3.6 Background tracking loop
+----------------------------
+Module app/tracking/tracker.py, class MarkerTracker. A separate thread repeats:
+read a camera frame -> track_frame() -> send the position -> store the result.
+
+Why a thread in the backend and not requests from the browser: the game drops
+the signal after 0.3 s without a packet, and a browser slows the timers of a
+tab hidden behind the game window to about one per second.
+
+Parameter       Value  Why
+SEND_RATE_HZ    30     one packet every 33 ms: a 9x margin to the 0.3 s
+                       timeout, and as fast as a 30 fps camera gives frames
+STOP_TIMEOUT_S  2.0    stop() waits for the loop this long at most; one loop
+                       takes far less, the limit only prevents hanging
+
+Stopping uses threading.Event: the loop checks it every turn and also sleeps
+on it, so stop() takes effect at once. A lock protects the values read by HTTP
+requests (latest result, message, packet count). Parameters are replaced as a
+whole object, so a running loop picks up a change on its next frame.
+
+If the camera stops delivering frames (closed, unplugged, another source
+opened) or a packet cannot be sent, the loop ends by itself, closes the
+socket and keeps a message with the reason.
+
+Tests (tests/tracking/test_tracker.py, with a fake camera and a fake sender):
+idle before start, positions sent and latest result kept, stop ends the thread
+and closes the sender, changed parameters used by the running loop, self-stop
+on a camera failure with a message, restart replaces the previous run, at
+least 5 packets in 0.5 s.
