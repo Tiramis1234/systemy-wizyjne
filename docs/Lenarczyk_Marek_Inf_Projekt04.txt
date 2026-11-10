@@ -145,3 +145,36 @@ replaced by the next one, and the tracking can start before the game.
 Tests (tests/outputs/test_udp_position_sender.py): packet content with a
 position and without a marker, a real datagram received by a local socket on a
 free port, packet counter, sending with no listener does not fail.
+
+3.5 Tracking step: frame -> position with an explanation
+--------------------------------------------------------
+Module app/pipeline/marker_tracking.py, function track_frame(). It joins the
+functions of 3.1-3.3 in a fixed order:
+
+  mirror -> HSV mask -> largest blob -> grid cell -> (u, v) = cell center
+
+The mirror is first, so the mask, the overlay and the point clicked when
+picking a color all use the coordinates of the preview on screen.
+
+Parameters (MarkerParams, a Pydantic model: validation and JSON in one place):
+Parameter       Default  Why
+hsv_range       blue     see 3.1
+min_area        300 px   a circle about 20 px wide, 3% of a 640 px frame;
+                         smaller blobs are background details
+grid_size       8        game thresholds 0.25 / 0.75 = 2/8 and 6/8
+mirror          true     a camera facing the user reverses left and right;
+                         the flip makes the probe follow the hand
+pick_radius     5 px     11 x 11 square: larger than noise, smaller than
+                         the marker
+pick_tolerance  10/60/60 see 3.2
+
+The result explains itself: marker center and area, the cell, the sent u and
+v, and the command the game will derive (game_direction(): below 0.25 -> -1,
+above 0.75 -> +1, else 0; e.g. "left + down" or "STOP"). Without a marker the
+explanation says that null coordinates are sent. The overlay and the mask are
+returned as intermediate images.
+
+Tests (tests/pipeline/test_marker_tracking.py): position = cell center, no
+marker, mirror flips left/right only, command for positions on both sides of
+each threshold, explanation text, picking a color changes only the HSV range
+and works on the mirrored preview, default grid 8.
