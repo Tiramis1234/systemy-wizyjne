@@ -117,6 +117,50 @@ export function closeCamera() {
   return postJson('/api/camera/close', {})
 }
 
+// Marker tracking: the backend finds the marker and sends its position to the game.
+export async function getTrackingParams() {
+  return (await request('/api/tracking/params')).json()
+}
+
+export async function setTrackingParams(params) {
+  const response = await request('/api/tracking/params', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  })
+  return response.json()
+}
+
+// x, y: clicked point in pixels of the frame; returns the parameters with the new HSV range.
+export function pickTrackingColor(x, y) {
+  return postJson('/api/tracking/pick', { x, y })
+}
+
+export function startTracking(port) {
+  return postJson('/api/tracking/start', { port })
+}
+
+export function stopTracking() {
+  return postJson('/api/tracking/stop', {})
+}
+
+export async function getTrackingStatus() {
+  return (await request('/api/tracking/status')).json()
+}
+
+// view: 'overlay' (grid, cell, marker center) or 'mask' (pixels of the marker color).
+export async function fetchTrackingFrame(view) {
+  return (await request(`/api/tracking/frame?view=${view}`)).blob()
+}
+
+export function saveTrackingConfig(path) {
+  return postJson('/api/tracking/config/save', { path })
+}
+
+export function loadTrackingConfig(path) {
+  return postJson('/api/tracking/config/load', { path })
+}
+
 export function storeComparisonSlot(slot) {
   return postJson(`/api/compare/${slot}`, {})
 }

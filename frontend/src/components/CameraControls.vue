@@ -1,9 +1,11 @@
 <script setup>
 // Live camera preview: start (open the device), capture the current frame as
 // input, stop (release the device so other programs can use it).
-import { onBeforeUnmount, ref } from 'vue'
+// With "Marker tracking" on, the tracking panel replaces the plain preview.
+import { onBeforeUnmount, ref, watch } from 'vue'
 import * as api from '../api.js'
 import FramePreview from './FramePreview.vue'
+import TrackingPanel from './TrackingPanel.vue'
 
 const emit = defineEmits(['error', 'info', 'captured'])
 
@@ -15,11 +17,13 @@ const index = ref(0) // 0 = first camera (/dev/video0)
 const running = ref(false)
 const size = ref(null) // { width, height }
 const frame = ref(null)
+const tracking = ref(false) // true: the tracking panel shows its own preview
 let timer = null
 
 // Fetches one frame, then schedules the next; stops on the first error.
 async function previewStep() {
-  if (!running.value) return
+  // Paused while the tracking panel is shown, so the camera is not read twice.
+  if (!running.value || tracking.value) return
   const started = performance.now()
   try {
     frame.value = await api.fetchCameraFrame()
@@ -31,6 +35,12 @@ async function previewStep() {
   const elapsed = performance.now() - started
   timer = setTimeout(previewStep, Math.max(0, 1000 / PREVIEW_FPS - elapsed))
 }
+
+// Leaving the tracking panel resumes the plain preview.
+watch(tracking, (on) => {
+  clearTimeout(timer)
+  if (!on) previewStep()
+})
 
 function stopPreview() {
   running.value = false
@@ -83,9 +93,18 @@ onBeforeUnmount(stopPreview)
       <template v-else>
         <button type="button" @click="capture">Capture frame as input</button>
         <button type="button" @click="stop">Stop</button>
+        <label>
+          <input v-model="tracking" type="checkbox" />
+          Marker tracking (game control)
+        </label>
       </template>
     </div>
-    <FramePreview v-if="running || frame" :frame="frame" alt="Camera preview" />
+    <TrackingPanel
+      v-if="running && tracking"
+      @error="emit('error', $event)"
+      @info="emit('info', $event)"
+    />
+    <FramePreview v-else-if="running || frame" :frame="frame" alt="Camera preview" />
   </div>
 </template>
 
