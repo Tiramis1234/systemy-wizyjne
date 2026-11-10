@@ -1,0 +1,65 @@
+MACHINE VISION SYSTEMS - PROJECT STAGE P04
+Author: Marek Lenarczyk
+Group: 5
+Stage: P04 - color marker tracking and control of the SYGNAL / 08 game
+Branch: feature/p04-marker-tracking
+
+==============================================================================
+1. STAGE GOAL
+==============================================================================
+
+Extend the P03 application with tracking of a color marker in the camera
+image. The marker is found by its color in HSV (currently blue), its position
+is quantized to an 8 x 8 grid of the frame, and the position is sent over UDP
+to the course game "SYGNAL / 08" (a maze steered by the marker position).
+
+What the game expects (read from the game program):
+- UDP datagrams on 127.0.0.1:5055 (the game listens on localhost only),
+- JSON {"u": 0..1, "v": 0..1}: marker position as a fraction of the frame
+  width and height; {"u": null, "v": null} when the marker is not visible,
+- a packet at least every 0.3 s, otherwise the game reports a lost signal,
+- the game splits the frame 3 x 3: below 0.25 moves in the negative
+  direction, above 0.75 in the positive one, the middle means STOP.
+
+==============================================================================
+2. PROGRESS SINCE P03
+==============================================================================
+
+Everything from P01-P03 is kept and all earlier tests still pass.
+
+==============================================================================
+3. IMPLEMENTED FEATURES
+==============================================================================
+
+3.1 Marker segmentation in HSV
+------------------------------
+Module app/core/marker.py, functions segment_marker() and find_marker().
+
+OpenCV functions: cv2.cvtColor (COLOR_BGR2HSV), cv2.inRange, cv2.morphologyEx
+(MORPH_OPEN), cv2.findContours, cv2.contourArea, cv2.moments.
+
+Steps:
+1. BGR -> HSV. The color type is one number (H) there, so "blue" is a simple
+   range; a change of lighting moves mostly V, hardly H.
+2. cv2.inRange keeps the pixels inside the HSV range: mask 255 / 0.
+3. Morphological opening with a 5 x 5 square removes blobs narrower than
+   5 px (noise, small reflections); the marker is tens of pixels wide.
+4. The largest outer contour is the marker; its center comes from the image
+   moments: x = m10 / m00, y = m01 / m00 (m00 is the area).
+5. A blob with an area below min_area is not accepted: no marker.
+
+Default range (blue marker):
+Parameter  Value    Why
+H          100-140  pure blue is 240 degrees = H 120 in OpenCV (degrees / 2);
+                    +-20 does not reach green (60) or red (0)
+S          80-255   washed-out pixels (walls, gray objects) have a random hue
+V          50-255   nearly black pixels have a noisy hue
+
+Hue is circular: h_min > h_max means a range passing through 0 (red, e.g.
+170..10). The mask is then built from two ranges joined with OR.
+
+Tests (tests/core/test_marker.py, synthetic 160 x 120 images with drawn
+circles): mask white on the marker and black elsewhere, other colors, dark and
+pale pixels rejected, red range wrapping around 0, a single noise pixel
+removed, center and area of a circle (about pi * r^2), the largest of two
+blobs wins, empty mask and too small blob give no marker.
