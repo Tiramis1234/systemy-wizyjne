@@ -18,6 +18,12 @@ CONFIG_DIR = Path("config")
 # Default camera: index 0 is the first video device (/dev/video0 on Linux).
 CAMERA_INDEX = 0
 
+# Where the SYGNAL / 08 game listens for marker positions (UDP). Both values are
+# the ones built into the game; it binds to localhost only, so the game and
+# this application must run on the same computer.
+GAME_HOST = "127.0.0.1"
+GAME_PORT = 5055
+
 # Limits for the size of a computed result, checked before the operation runs.
 # 8192 px per side: a common maximum texture/canvas size in browsers and GPUs.
 MAX_OUTPUT_SIDE = 8192
