@@ -92,3 +92,35 @@ exactly on the 179/0 border (some reds) it can be inaccurate.
 Tests: range centered on the clicked color, the picked range finds the clicked
 marker, wrap for red, outlier ignored, click in the corner, point outside the
 image.
+
+3.3 Quantization of the position to an 8 x 8 grid
+-------------------------------------------------
+Functions to_grid_cell(), cell_center() and draw_overlay() in
+app/core/marker.py. OpenCV functions for the overlay: cv2.rectangle,
+cv2.addWeighted, cv2.line, cv2.circle.
+
+The frame is divided into 8 equal parts along each axis. The marker center
+(x, y in pixels) is assigned to a cell:
+
+    col = floor(x * 8 / width),  row = floor(y * 8 / height)
+
+and the position sent to the game is the middle of that cell:
+
+    u = (col + 0.5) / 8,  v = (row + 0.5) / 8
+
+so u and v take only 8 values: 0.0625, 0.1875, ..., 0.9375.
+
+Why 8: the game thresholds 0.25 and 0.75 are exactly 2/8 and 6/8, so they lie
+on grid lines. Columns 0-1 mean "left", 6-7 "right", 2-5 STOP (the same for
+rows). A cell center is never on a threshold, so small jitter of the detected
+center inside one cell does not change the command.
+
+A point on the far border (x = width) is assigned to the last cell.
+
+The overlay shows the grid lines, the reported cell (green, 35% opacity so the
+image under it stays visible) and the exact marker center (red dot). The input
+image is not modified.
+
+Tests (tests/core/test_marker_grid.py): points assigned to cells including
+both borders, cell centers, all centers inside 0-1, grid lines and marks drawn
+in the expected places, input left unchanged.
