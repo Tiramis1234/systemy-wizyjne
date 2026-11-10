@@ -10,7 +10,8 @@ Branch: feature/p04-marker-tracking
 
 Extend the P03 application with tracking of a color marker in the camera
 image. The marker is found by its color in HSV (currently blue), its position
-is quantized to an 8 x 8 grid of the frame, and the position is sent over UDP
+is quantized to a grid of the frame (3 x 3 by default), and the position is
+sent over UDP
 to the course game "SYGNAL / 08" (a maze steered by the marker position).
 
 What the game expects (read from the game program):
@@ -93,27 +94,32 @@ Tests: range centered on the clicked color, the picked range finds the clicked
 marker, wrap for red, outlier ignored, click in the corner, point outside the
 image.
 
-3.3 Quantization of the position to an 8 x 8 grid
--------------------------------------------------
+3.3 Quantization of the position to a grid
+------------------------------------------
 Functions to_grid_cell(), cell_center() and draw_overlay() in
 app/core/marker.py. OpenCV functions for the overlay: cv2.rectangle,
 cv2.addWeighted, cv2.line, cv2.circle.
 
-The frame is divided into 8 equal parts along each axis. The marker center
-(x, y in pixels) is assigned to a cell:
+The frame is divided into N equal parts along each axis (grid_size, default
+3, adjustable 1-64 in the interface). The marker center (x, y in pixels) is
+assigned to a cell:
 
-    col = floor(x * 8 / width),  row = floor(y * 8 / height)
+    col = floor(x * N / width),  row = floor(y * N / height)
 
 and the position sent to the game is the middle of that cell:
 
-    u = (col + 0.5) / 8,  v = (row + 0.5) / 8
+    u = (col + 0.5) / N,  v = (row + 0.5) / N
 
-so u and v take only 8 values: 0.0625, 0.1875, ..., 0.9375.
+Why 3 by default: the game itself splits the frame 3 x 3 (thresholds 0.25 and
+0.75). With N = 3 the cell centers are 1/6, 1/2 and 5/6: below 0.25, between
+the thresholds and above 0.75. So one cell is exactly one command (top-left =
+left + up, middle = STOP, ...), the overlay shows the command zones directly,
+and large cells are easy to hit and hold with the marker. Jitter of the
+detected center inside a cell does not change the command.
 
-Why 8: the game thresholds 0.25 and 0.75 are exactly 2/8 and 6/8, so they lie
-on grid lines. Columns 0-1 mean "left", 6-7 "right", 2-5 STOP (the same for
-rows). A cell center is never on a threshold, so small jitter of the detected
-center inside one cell does not change the command.
+The first version used N = 8 (thresholds 2/8 and 6/8 lie on its lines; outer
+two columns move, middle four are STOP). It worked the same for the game but
+the cells were small on the preview; it is still available by setting N = 8.
 
 A point on the far border (x = width) is assigned to the last cell.
 
@@ -161,7 +167,7 @@ Parameter       Default  Why
 hsv_range       blue     see 3.1
 min_area        300 px   a circle about 20 px wide, 3% of a 640 px frame;
                          smaller blobs are background details
-grid_size       8        game thresholds 0.25 / 0.75 = 2/8 and 6/8
+grid_size       3        the game's own 3 x 3 zones: one cell = one command
 mirror          true     a camera facing the user reverses left and right;
                          the flip makes the probe follow the hand
 pick_radius     5 px     11 x 11 square: larger than noise, smaller than
@@ -177,7 +183,8 @@ returned as intermediate images.
 Tests (tests/pipeline/test_marker_tracking.py): position = cell center, no
 marker, mirror flips left/right only, command for positions on both sides of
 each threshold, explanation text, picking a color changes only the HSV range
-and works on the mirrored preview, default grid 8.
+and works on the mirrored preview, default grid 3 with one
+command per cell.
 
 3.6 Background tracking loop
 ----------------------------
@@ -269,7 +276,8 @@ camera is not read by two previews at once.
 - A click on the preview picks the marker color. The click is converted to a
   pixel of the frame with previewToImage() from roi.js (the same function as
   for the ROI in P02) and sent to POST /api/tracking/pick.
-- Fields for the six HSV limits, the click tolerance, min_area and mirror;
+- Fields for the six HSV limits, the click tolerance, min_area, mirror and
+  the grid size;
   every change is sent to the backend, which validates it.
 - Save / load of the marker parameters (default path config/marker_blue.json).
 - Port, "Start sending" / "Stop sending".
@@ -300,7 +308,7 @@ Camera -> Start -> "Marker tracking (game control)" -> click the marker ->
 5. TESTS
 ==============================================================================
 
-uv run pytest: 390 tests pass (321 from P01-P03 unchanged, 69 new).
+uv run pytest: 395 tests pass (321 from P01-P03 unchanged, 74 new).
 cd frontend && npm run test: 13 tests pass; npm run build succeeds.
 uv run ruff check . and uv run ruff format --check . report nothing.
 

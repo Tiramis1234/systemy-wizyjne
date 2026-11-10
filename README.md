@@ -38,8 +38,8 @@ cd frontend && npm run dev            # frontend
 ```
 
 In the app: Camera → Start → "Marker tracking (game control)" → click the marker
-on the preview to pick its color → "Start sending". The frame is divided into an
-8 × 8 grid; the two outer columns/rows move the probe, the middle four mean STOP.
+on the preview to pick its color → "Start sending". The frame is divided into a
+3 × 3 grid (adjustable): the outer cells move the probe, the middle one means STOP.
 
 Without the game, the packets can be watched with `nc -u -l 127.0.0.1 5055`.
 
