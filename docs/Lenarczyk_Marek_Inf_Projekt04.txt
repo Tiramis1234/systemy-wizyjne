@@ -208,3 +208,36 @@ idle before start, positions sent and latest result kept, stop ends the thread
 and closes the sender, changed parameters used by the running loop, self-stop
 on a camera failure with a message, restart replaces the previous run, at
 least 5 packets in 0.5 s.
+
+3.7 Tracking API
+----------------
+Module app/api/routes_tracking.py. The endpoints are thin: they read a camera
+frame or the tracker state, call app/pipeline or app/tracking and encode the
+answer. No processing is done in the web layer.
+
+Endpoint                      What it does
+GET  /api/tracking/params     current MarkerParams
+PUT  /api/tracking/params     replace the parameters (validated by Pydantic)
+POST /api/tracking/pick       {x, y}: set the HSV range from the clicked point
+POST /api/tracking/start      {port}: start the loop, packets to 127.0.0.1:port
+POST /api/tracking/stop       stop the loop
+GET  /api/tracking/status     running, port, packets sent, cell, u and v,
+                              game command, explanation, message
+GET  /api/tracking/frame      PNG, view=overlay (grid, cell, center) or mask
+
+Before the start, /frame processes one camera frame without sending it, so
+the color and min_area can be tuned first. While the loop runs, /frame and
+/status return the latest result of the loop, so the preview shows exactly
+what was sent.
+
+Port: default 5055, accepted range 1-65535 (valid UDP ports).
+Opening or closing the camera stops the tracking first.
+
+Errors with a readable message: no camera opened (404), clicked point outside
+the frame (400), invalid parameter or port (422).
+
+Tests (tests/api/test_tracking_routes.py, fake camera, a local UDP socket in
+the role of the game): default and changed parameters, invalid parameters,
+idle status, preview as overlay and mask, picking a color and the resulting
+cell and command, start delivers a real datagram, stop, invalid port, closing
+the camera stops the tracking.
