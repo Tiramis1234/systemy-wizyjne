@@ -241,3 +241,19 @@ the role of the game): default and changed parameters, invalid parameters,
 idle status, preview as overlay and mask, picking a color and the resulting
 cell and command, start delivers a real datagram, stop, invalid port, closing
 the camera stops the tracking.
+
+3.8 Marker parameters in JSON
+-----------------------------
+Endpoints POST /api/tracking/config/save and /load ({path}). The file holds
+the whole MarkerParams: HSV range, min_area, grid_size, mirror, pick_radius
+and pick_tolerance. config/marker_blue.json holds the defaults for the blue
+marker.
+
+app/config/params_io.py got save_model() and load_model(), which work for any
+Pydantic model; save_params() and load_params() of the image pipeline now call
+them, so both kinds of files are written, read and validated by the same code.
+A file with an invalid value is rejected with the name of the field and the
+current parameters stay unchanged (tested); a missing file gives 404.
+
+Tests: save then load gives the same parameters (module and API), invalid
+file, missing file, the shipped config/marker_blue.json is valid.
