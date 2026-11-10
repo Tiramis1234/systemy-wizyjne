@@ -63,3 +63,32 @@ circles): mask white on the marker and black elsewhere, other colors, dark and
 pale pixels rejected, red range wrapping around 0, a single noise pixel
 removed, center and area of a circle (about pi * r^2), the largest of two
 blobs wins, empty mask and too small blob give no marker.
+
+3.2 Marker color picked by a click
+----------------------------------
+Function range_from_sample() in app/core/marker.py. Instead of typing six HSV
+limits, the user clicks the marker on the preview and the range is computed
+from the clicked color.
+
+Steps:
+1. Take a (2 * radius + 1) square around the clicked pixel, cut at the image
+   border.
+2. Median of H, S and V in the square. One pixel can be noise or a
+   reflection; the median ignores such outliers (tested with a white pixel
+   next to the click).
+3. Range = median +- tolerance. H is circular, so it is computed modulo 180
+   (red: 0 - 10 -> 170, a wrapped range); S and V are cut at 0 and 255.
+
+Tolerance  Value  Why
+H          10     +-20 degrees: covers hue differences on one object, does
+                  not reach a neighboring color (blue to cyan is 30)
+S, V       60     lighting and shadows change S and V much more than H
+
+A point outside the image gives a readable error.
+
+Limitation: the median of H is a plain median, so for a noisy color lying
+exactly on the 179/0 border (some reds) it can be inaccurate.
+
+Tests: range centered on the clicked color, the picked range finds the clicked
+marker, wrap for red, outlier ignored, click in the corner, point outside the
+image.
