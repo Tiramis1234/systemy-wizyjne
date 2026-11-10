@@ -143,3 +143,66 @@ def find_marker(mask: np.ndarray, min_area: float) -> MarkerDetection | None:
     if area == 0 or area < min_area:
         return None
     return MarkerDetection(x=moments["m10"] / area, y=moments["m01"] / area, area=area)
+
+
+@dataclass(frozen=True)
+class GridCell:
+    col: int  # 0 = leftmost
+    row: int  # 0 = top
+
+
+def to_grid_cell(x: float, y: float, width: int, height: int, grid_size: int) -> GridCell:
+    """Cell of a grid_size x grid_size grid over the image that contains (x, y)."""
+    if grid_size < 1:
+        raise InvalidParameterError(f"Grid size must be at least 1, got {grid_size}.")
+
+    def index(position: float, length: int) -> int:
+        # position / length is 0-1; times grid_size and rounded down = cell number.
+        cell = int(position * grid_size / length)
+        # position == length (the far border) would give a cell that does not exist.
+        return min(max(cell, 0), grid_size - 1)
+
+    return GridCell(col=index(x, width), row=index(y, height))
+
+
+def cell_center(cell: GridCell, grid_size: int) -> tuple[float, float]:
+    """Middle of the cell as (u, v): fractions 0-1 of the image width and height."""
+    return ((cell.col + 0.5) / grid_size, (cell.row + 0.5) / grid_size)
+
+
+# Overlay colors in BGR, chosen to stay visible on a typical camera image.
+GRID_COLOR = (200, 200, 200)  # light gray lines
+CELL_COLOR = (0, 255, 0)  # green: the cell that is reported
+CENTER_COLOR = (0, 0, 255)  # red: the exact marker center
+# 0.35: the cell is clearly tinted but the image under it stays readable.
+CELL_OPACITY = 0.35
+CENTER_RADIUS = 4  # px
+
+
+def draw_overlay(
+    image: np.ndarray, marker: MarkerDetection | None, cell: GridCell | None, grid_size: int
+) -> np.ndarray:
+    """Copy of the image with the grid, the reported cell and the marker center drawn."""
+    overlay = image[:, :, :3].copy()
+    height, width = overlay.shape[:2]
+
+    if cell is not None:
+        left = cell.col * width // grid_size
+        right = (cell.col + 1) * width // grid_size
+        top = cell.row * height // grid_size
+        bottom = (cell.row + 1) * height // grid_size
+        tinted = overlay.copy()
+        cv2.rectangle(tinted, (left, top), (right, bottom), CELL_COLOR, thickness=cv2.FILLED)
+        # Weighted sum of the tinted and the original image = half-transparent fill.
+        overlay = cv2.addWeighted(tinted, CELL_OPACITY, overlay, 1 - CELL_OPACITY, 0)
+
+    for line in range(1, grid_size):
+        x = line * width // grid_size
+        y = line * height // grid_size
+        cv2.line(overlay, (x, 0), (x, height - 1), GRID_COLOR)
+        cv2.line(overlay, (0, y), (width - 1, y), GRID_COLOR)
+
+    if marker is not None:
+        center = (round(marker.x), round(marker.y))
+        cv2.circle(overlay, center, CENTER_RADIUS, CENTER_COLOR, thickness=cv2.FILLED)
+    return overlay
