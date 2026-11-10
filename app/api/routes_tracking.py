@@ -1,5 +1,6 @@
 """Marker tracking: parameters, color picking, start/stop of the loop, status, preview."""
 
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Request, Response
@@ -9,11 +10,14 @@ from app.api.dependencies import SourcesDep, TrackerDep
 from app.api.routes_workspace import PREVIEW_FORMAT, png_response
 from app.api.schemas import (
     CellInfo,
+    PathRequest,
     PickRequest,
     PositionInfo,
+    SavedResponse,
     TrackingStartRequest,
     TrackingStatus,
 )
+from app.config.params_io import load_model, save_model
 from app.core.image_io import encode_image
 from app.outputs.udp_position_sender import UdpPositionSender
 from app.pipeline.marker_tracking import MarkerParams, describe_direction, pick_marker_color
@@ -95,3 +99,17 @@ def get_frame(
         result = tracker.preview(sources.require(CameraSource))
     image = result.overlay if view == "overlay" else result.mask
     return png_response(encode_image(image, PREVIEW_FORMAT))
+
+
+@router.post("/config/save")
+def save_config(request: PathRequest, tracker: TrackerDep) -> SavedResponse:
+    path = Path(request.path)
+    save_model(tracker.params, path)
+    return SavedResponse(path=str(path))
+
+
+@router.post("/config/load")
+def load_config(request: PathRequest, tracker: TrackerDep) -> MarkerParams:
+    """Read and validate a file, then use its parameters (a bad file changes nothing)."""
+    tracker.params = load_model(MarkerParams, Path(request.path))
+    return tracker.params

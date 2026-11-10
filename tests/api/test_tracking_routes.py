@@ -1,6 +1,7 @@
 import json
 import socket
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -164,3 +165,43 @@ def test_closing_the_camera_stops_the_tracking(
     client.post("/api/camera/close")
 
     assert client.get("/api/tracking/status").json()["running"] is False
+
+
+def test_saved_params_can_be_loaded_back(client: TestClient, tmp_path: Path) -> None:
+    path = str(tmp_path / "marker.json")
+    params = client.get("/api/tracking/params").json()
+    params["min_area"] = 150
+    params["hsv_range"]["h_min"] = 95
+    client.put("/api/tracking/params", json=params)
+
+    saved = client.post("/api/tracking/config/save", json={"path": path})
+    client.put("/api/tracking/params", json={})  # back to the defaults
+    loaded = client.post("/api/tracking/config/load", json={"path": path})
+
+    assert saved.json() == {"path": path}
+    assert loaded.json()["min_area"] == 150
+    assert client.get("/api/tracking/params").json()["hsv_range"]["h_min"] == 95
+
+
+def test_loading_an_invalid_marker_file_returns_400(client: TestClient, tmp_path: Path) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text('{"grid_size": 0}', encoding="utf-8")
+
+    response = client.post("/api/tracking/config/load", json={"path": str(path)})
+
+    assert response.status_code == 400
+    assert "grid_size" in response.json()["detail"]
+    assert client.get("/api/tracking/params").json()["grid_size"] == 8
+
+
+def test_loading_a_missing_marker_file_returns_404(client: TestClient, tmp_path: Path) -> None:
+    response = client.post("/api/tracking/config/load", json={"path": str(tmp_path / "no.json")})
+
+    assert response.status_code == 404
+
+
+def test_shipped_blue_marker_config_is_valid(client: TestClient) -> None:
+    response = client.post("/api/tracking/config/load", json={"path": "config/marker_blue.json"})
+
+    assert response.status_code == 200
+    assert response.json()["grid_size"] == 8

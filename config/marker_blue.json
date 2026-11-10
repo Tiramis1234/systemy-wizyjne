@@ -1,0 +1,19 @@
+{
+  "hsv_range": {
+    "h_min": 100,
+    "h_max": 140,
+    "s_min": 80,
+    "s_max": 255,
+    "v_min": 50,
+    "v_max": 255
+  },
+  "min_area": 300,
+  "grid_size": 8,
+  "mirror": true,
+  "pick_radius": 5,
+  "pick_tolerance": {
+    "h": 10,
+    "s": 60,
+    "v": 60
+  }
+}

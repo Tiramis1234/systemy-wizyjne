@@ -2,10 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from app.config.params_io import load_params, save_params
+from app.config.params_io import load_model, load_params, save_model, save_params
 from app.core.errors import ConfigFormatError, ConfigLoadError, ConfigSaveError
 from app.core.geometry import CanvasMode, FlipMode
 from app.pipeline.image_pipeline import PipelineParams, Roi, RotationParams
+from app.pipeline.marker_tracking import MarkerParams
 
 
 def make_params() -> PipelineParams:
@@ -69,3 +70,12 @@ def test_example_config_from_p02_still_loads() -> None:
     params = load_params(Path("config/geometry_example.json"))
 
     assert params.rotation.angle == 30
+
+
+def test_marker_params_survive_a_save_and_load(tmp_path: Path) -> None:
+    path = tmp_path / "marker.json"
+    params = MarkerParams(min_area=150, mirror=False)
+
+    save_model(params, path)
+
+    assert load_model(MarkerParams, path) == params
