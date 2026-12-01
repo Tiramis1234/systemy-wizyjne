@@ -235,3 +235,4 @@ config/*
 !config/tone_*.json
 !config/equalize_*.json
 !config/marker_*.json
+!config/segment_*.json

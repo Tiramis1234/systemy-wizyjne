@@ -1,0 +1,3 @@
+{
+  "first": { "method": "manual", "threshold": 128, "invert": true }
+}

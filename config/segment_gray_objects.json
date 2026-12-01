@@ -1,0 +1,9 @@
+{
+  "first": { "method": "adaptive", "block_size": 201, "c": 10, "adaptive_method": "mean", "invert": true },
+  "second": {
+    "method": "hsv",
+    "invert": true,
+    "hsv": { "h_min": 0, "h_max": 179, "s_min": 100, "s_max": 255, "v_min": 50, "v_max": 255 }
+  },
+  "operation": "and"
+}
