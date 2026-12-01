@@ -7,6 +7,7 @@ It holds no web logic, only the images the user is working on.
 import numpy as np
 
 from app.core.operations import Operation, apply_operation
+from app.pipeline.difference import DifferenceParams, DifferenceResult, run_difference
 from app.pipeline.image_pipeline import PipelineParams, Step, run_pipeline
 from app.pipeline.segmentation import SegmentationParams, SegmentationResult, run_segmentation
 
@@ -17,6 +18,8 @@ class Workspace:
         self.result: np.ndarray | None = None
         # Named copies of earlier inputs, e.g. "A" and "B" for the lighting test.
         self.snapshots: dict[str, np.ndarray] = {}
+        # B - A of the snapshots; None until computed or after A / B change.
+        self.difference: DifferenceResult | None = None
         # Parameters that produced the current result; defaults = no change.
         self.params = PipelineParams()
         # Segmentation of the current result; None until it is run.
@@ -77,9 +80,21 @@ class Workspace:
         """Keep a copy of the current input under a name and return it."""
         snapshot = self.require_input().copy()
         self.snapshots[name] = snapshot
+        self.difference = None
         return snapshot
 
     def require_snapshot(self, name: str) -> np.ndarray:
         if name not in self.snapshots:
             raise LookupError(f"Nothing stored as {name} yet.")
         return self.snapshots[name]
+
+    def apply_difference(self, params: DifferenceParams) -> DifferenceResult:
+        """B - A of the stored snapshots (A = reference)."""
+        difference = run_difference(self.require_snapshot("A"), self.require_snapshot("B"), params)
+        self.difference = difference
+        return difference
+
+    def require_difference(self) -> DifferenceResult:
+        if self.difference is None:
+            raise LookupError("No difference yet. Store A and B, then compute the difference.")
+        return self.difference

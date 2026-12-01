@@ -214,3 +214,21 @@ export function saveSegmentationConfig(path) {
 export function loadSegmentationConfig(path) {
   return postJson('/api/segmentation/config/load', { path })
 }
+
+// Difference B - A of the stored inputs (marks hidden by +-1 changes).
+export async function getDifferenceDefaults() {
+  return (await request('/api/compare/difference/defaults')).json()
+}
+
+export function computeDifference(params) {
+  return postJson('/api/compare/difference', params)
+}
+
+// view: 'amplified' | 'mask' | 'overlay'
+export function differenceImageUrl(view, version) {
+  return `/api/compare/difference/${view}?v=${version}`
+}
+
+export function saveDifferenceMask(path) {
+  return postJson('/api/compare/difference/mask/save', { path })
+}

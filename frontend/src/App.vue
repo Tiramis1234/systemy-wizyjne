@@ -6,6 +6,7 @@ import CameraControls from './components/CameraControls.vue'
 import ChannelPanel from './components/ChannelPanel.vue'
 import ComparePanel from './components/ComparePanel.vue'
 import ConfigControls from './components/ConfigControls.vue'
+import DifferencePanel from './components/DifferencePanel.vue'
 import EqualizationControls from './components/EqualizationControls.vue'
 import GeometryControls from './components/GeometryControls.vue'
 import HistogramPanel from './components/HistogramPanel.vue'
@@ -263,6 +264,7 @@ onMounted(() =>
     />
 
     <ComparePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
+    <DifferencePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
   </main>
 </template>
 
