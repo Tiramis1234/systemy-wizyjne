@@ -50,6 +50,14 @@ hsv_in_range() so that P04 and P05 use the same code.
   can prepare the image first.
   Example: "dark objects (Otsu, inverted) AND NOT red (HSV 170..10,
   inverted)" leaves only the gray objects.
+- API /api/segmentation/... : apply (returns the steps, the share of
+  object pixels and the Otsu thresholds), mask and masked (PNG previews),
+  mask/save (on the server) and mask/download (to the browser), params,
+  config/save and config/load (JSON). The mask is saved only as PNG: it is
+  lossless, while JPG compression adds gray values at the edges and the mask
+  stops being binary. The saved file is one channel with values 0 and 255.
+- A new result (new image, pipeline change, reset) clears the old mask, so
+  a mask never belongs to a different image than the one shown.
 
 4. PARAMETERS
 -------------
