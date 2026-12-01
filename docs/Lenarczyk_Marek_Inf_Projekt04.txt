@@ -2,327 +2,83 @@ MACHINE VISION SYSTEMS - PROJECT STAGE P04
 Author: Marek Lenarczyk
 Group: 5
 Stage: P04 - color marker tracking and control of the SYGNAL / 08 game
-Branch: feature/p04-marker-tracking
 
-==============================================================================
-1. STAGE GOAL
-==============================================================================
+1. GOAL
+-------
+Track a color marker in the camera image and steer the probe in the game
+SYGNAL / 08. The game listens on UDP 127.0.0.1:5055 and expects JSON
+{"u": 0..1, "v": 0..1} (marker position in the frame), or {"u": null,
+"v": null} when there is no marker, at least every 0.3 s.
 
-Extend the P03 application with tracking of a color marker in the camera
-image. The marker is found by its color in HSV (currently blue), its position
-is quantized to a grid of the frame (3 x 3 by default), and the position is
-sent over UDP
-to the course game "SYGNAL / 08" (a maze steered by the marker position).
-
-What the game expects (read from the game program):
-- UDP datagrams on 127.0.0.1:5055 (the game listens on localhost only),
-- JSON {"u": 0..1, "v": 0..1}: marker position as a fraction of the frame
-  width and height; {"u": null, "v": null} when the marker is not visible,
-- a packet at least every 0.3 s, otherwise the game reports a lost signal,
-- the game splits the frame 3 x 3: below 0.25 moves in the negative
-  direction, above 0.75 in the positive one, the middle means STOP.
-
-==============================================================================
 2. PROGRESS SINCE P03
-==============================================================================
+---------------------
+Everything from P01-P03 still works and its tests still pass. New: marker
+tracking in the backend and a tracking panel in the Camera tab.
 
-Everything from P01-P03 is kept and all earlier tests still pass.
+3. WHAT I DID
+-------------
+- Marker detection (app/core/marker.py): BGR -> HSV, cv2.inRange, opening
+  5 x 5 to remove noise, largest contour, center from cv2.moments.
+- Color picking by a click: median HSV in an 11 x 11 square around the
+  clicked point, range = median +- tolerance.
+- Grid: the frame is split into 3 x 3 cells; u, v = center of the marker's
+  cell. The game itself uses thresholds 0.25 / 0.75, so each cell is one
+  command (middle = STOP).
+- UDP sender (app/outputs/udp_position_sender.py): sends the JSON packet.
+- Tracking loop in a backend thread (app/tracking/tracker.py), 30 Hz, so it
+  keeps sending when the browser is hidden behind the game window.
+- API /api/tracking/... (params, pick, start, stop, status, frame) and save /
+  load of the marker parameters to JSON (config/marker_blue.json).
+- Frontend panel: preview with grid or mask, click to pick the color, HSV
+  fields, start / stop sending, status with the game command.
 
-==============================================================================
-3. IMPLEMENTED FEATURES
-==============================================================================
+4. PARAMETERS
+-------------
+Parameter        Value             Why
+HSV (default)    H 100-140,        blue = H 120 in OpenCV; S and V lower limits
+                 S 80+, V 50+      drop gray and dark pixels with random hue
+min_area         300 px            smaller blobs are background noise
+grid_size        3                 same 3 x 3 zones as the game
+mirror           true              the camera faces the user, so left/right
+                                   follow the hand
+pick tolerance   H 10, S 60, V 60  light changes S and V more than H
+send rate        30 Hz             far below the game's 0.3 s timeout
 
-3.1 Marker segmentation in HSV
-------------------------------
-Module app/core/marker.py, functions segment_marker() and find_marker().
+5. TESTS AND RESULTS
+--------------------
+- uv run pytest: 395 tests pass (74 new for P04, on synthetic images with
+  drawn circles, a fake camera and a local UDP socket).
+- npm run test: 13 tests pass. ruff: no errors.
+- Packet check with a UDP socket in place of the game: every packet is
+  {"u": ..., "v": ...}, about 20 packets/s (camera fps), longest gap 68 ms.
+- Real run: game started with wine (Proton) on Linux, backend run locally.
+  The marker was a green fidget spinner (color picked by a click). The probe
+  went through the maze: "MISJA WYKONANA" in 37.09 s.
 
-OpenCV functions: cv2.cvtColor (COLOR_BGR2HSV), cv2.inRange, cv2.morphologyEx
-(MORPH_OPEN), cv2.findContours, cv2.contourArea, cv2.moments.
+Screenshots (assets/ in the ZIP):
+- assets/p04_game_mission_complete.png - the game after finishing the maze.
+- assets/p04_tracking_overlay.png - preview with the grid, the marker cell
+  (top-middle = up) and the marker center.
 
-Steps:
-1. BGR -> HSV. The color type is one number (H) there, so "blue" is a simple
-   range; a change of lighting moves mostly V, hardly H.
-2. cv2.inRange keeps the pixels inside the HSV range: mask 255 / 0.
-3. Morphological opening with a 5 x 5 square removes blobs narrower than
-   5 px (noise, small reflections); the marker is tens of pixels wide.
-4. The largest outer contour is the marker; its center comes from the image
-   moments: x = m10 / m00, y = m01 / m00 (m00 is the area).
-5. A blob with an area below min_area is not accepted: no marker.
+6. MINIMUM VS. EXTRAS
+---------------------
+Minimum: marker detection, grid, UDP JSON to the game, game completed.
+Extras: color picked by a click, JSON config of the marker, mask preview,
+adjustable grid, explanation of the result in the panel.
 
-Default range (blue marker):
-Parameter  Value    Why
-H          100-140  pure blue is 240 degrees = H 120 in OpenCV (degrees / 2);
-                    +-20 does not reach green (60) or red (0)
-S          80-255   washed-out pixels (walls, gray objects) have a random hue
-V          50-255   nearly black pixels have a noisy hue
+7. PROBLEMS
+-----------
+- The backend in Docker cannot send to the game: the container has its own
+  127.0.0.1. Solution: run the backend without Docker for the game.
+- Clicking near the marker can pick skin color instead of the marker; a
+  bright, large marker works best.
 
-Hue is circular: h_min > h_max means a range passing through 0 (red, e.g.
-170..10). The mask is then built from two ranges joined with OR.
+8. LIMITATIONS
+--------------
+- One marker only (largest blob of the color).
+- A fixed HSV range; after a big lighting change the color has to be picked
+  again.
 
-Tests (tests/core/test_marker.py, synthetic 160 x 120 images with drawn
-circles): mask white on the marker and black elsewhere, other colors, dark and
-pale pixels rejected, red range wrapping around 0, a single noise pixel
-removed, center and area of a circle (about pi * r^2), the largest of two
-blobs wins, empty mask and too small blob give no marker.
-
-3.2 Marker color picked by a click
-----------------------------------
-Function range_from_sample() in app/core/marker.py. Instead of typing six HSV
-limits, the user clicks the marker on the preview and the range is computed
-from the clicked color.
-
-Steps:
-1. Take a (2 * radius + 1) square around the clicked pixel, cut at the image
-   border.
-2. Median of H, S and V in the square. One pixel can be noise or a
-   reflection; the median ignores such outliers (tested with a white pixel
-   next to the click).
-3. Range = median +- tolerance. H is circular, so it is computed modulo 180
-   (red: 0 - 10 -> 170, a wrapped range); S and V are cut at 0 and 255.
-
-Tolerance  Value  Why
-H          10     +-20 degrees: covers hue differences on one object, does
-                  not reach a neighboring color (blue to cyan is 30)
-S, V       60     lighting and shadows change S and V much more than H
-
-A point outside the image gives a readable error.
-
-Limitation: the median of H is a plain median, so for a noisy color lying
-exactly on the 179/0 border (some reds) it can be inaccurate.
-
-Tests: range centered on the clicked color, the picked range finds the clicked
-marker, wrap for red, outlier ignored, click in the corner, point outside the
-image.
-
-3.3 Quantization of the position to a grid
-------------------------------------------
-Functions to_grid_cell(), cell_center() and draw_overlay() in
-app/core/marker.py. OpenCV functions for the overlay: cv2.rectangle,
-cv2.addWeighted, cv2.line, cv2.circle.
-
-The frame is divided into N equal parts along each axis (grid_size, default
-3, adjustable 1-64 in the interface). The marker center (x, y in pixels) is
-assigned to a cell:
-
-    col = floor(x * N / width),  row = floor(y * N / height)
-
-and the position sent to the game is the middle of that cell:
-
-    u = (col + 0.5) / N,  v = (row + 0.5) / N
-
-Why 3 by default: the game itself splits the frame 3 x 3 (thresholds 0.25 and
-0.75). With N = 3 the cell centers are 1/6, 1/2 and 5/6: below 0.25, between
-the thresholds and above 0.75. So one cell is exactly one command (top-left =
-left + up, middle = STOP, ...), the overlay shows the command zones directly,
-and large cells are easy to hit and hold with the marker. Jitter of the
-detected center inside a cell does not change the command.
-
-The first version used N = 8 (thresholds 2/8 and 6/8 lie on its lines; outer
-two columns move, middle four are STOP). It worked the same for the game but
-the cells were small on the preview; it is still available by setting N = 8.
-
-A point on the far border (x = width) is assigned to the last cell.
-
-The overlay shows the grid lines, the reported cell (green, 35% opacity so the
-image under it stays visible) and the exact marker center (red dot). The input
-image is not modified.
-
-Tests (tests/core/test_marker_grid.py): points assigned to cells including
-both borders, cell centers, all centers inside 0-1, grid lines and marks drawn
-in the expected places, input left unchanged.
-
-3.4 Sending the position over UDP
----------------------------------
-Module app/outputs/udp_position_sender.py: encode_packet() builds the packet,
-UdpPositionSender owns the socket (socket.AF_INET, socket.SOCK_DGRAM) and
-counts sent packets. It is separate from app/core (no network code there) and
-from app/api (no HTTP involved).
-
-Packet: JSON text {"u": 0.4375, "v": 0.5625}, or {"u": null, "v": null} when
-the marker is not visible. The second form matters: for the game "no marker"
-is different from STOP, and a missing packet for 0.3 s is a lost signal.
-
-Target address: 127.0.0.1:5055 (app/settings.py, GAME_HOST and GAME_PORT), the
-values built into the game.
-
-UDP has no connection and no confirmation. That fits: a lost position is
-replaced by the next one, and the tracking can start before the game.
-
-Tests (tests/outputs/test_udp_position_sender.py): packet content with a
-position and without a marker, a real datagram received by a local socket on a
-free port, packet counter, sending with no listener does not fail.
-
-3.5 Tracking step: frame -> position with an explanation
---------------------------------------------------------
-Module app/pipeline/marker_tracking.py, function track_frame(). It joins the
-functions of 3.1-3.3 in a fixed order:
-
-  mirror -> HSV mask -> largest blob -> grid cell -> (u, v) = cell center
-
-The mirror is first, so the mask, the overlay and the point clicked when
-picking a color all use the coordinates of the preview on screen.
-
-Parameters (MarkerParams, a Pydantic model: validation and JSON in one place):
-Parameter       Default  Why
-hsv_range       blue     see 3.1
-min_area        300 px   a circle about 20 px wide, 3% of a 640 px frame;
-                         smaller blobs are background details
-grid_size       3        the game's own 3 x 3 zones: one cell = one command
-mirror          true     a camera facing the user reverses left and right;
-                         the flip makes the probe follow the hand
-pick_radius     5 px     11 x 11 square: larger than noise, smaller than
-                         the marker
-pick_tolerance  10/60/60 see 3.2
-
-The result explains itself: marker center and area, the cell, the sent u and
-v, and the command the game will derive (game_direction(): below 0.25 -> -1,
-above 0.75 -> +1, else 0; e.g. "left + down" or "STOP"). Without a marker the
-explanation says that null coordinates are sent. The overlay and the mask are
-returned as intermediate images.
-
-Tests (tests/pipeline/test_marker_tracking.py): position = cell center, no
-marker, mirror flips left/right only, command for positions on both sides of
-each threshold, explanation text, picking a color changes only the HSV range
-and works on the mirrored preview, default grid 3 with one
-command per cell.
-
-3.6 Background tracking loop
-----------------------------
-Module app/tracking/tracker.py, class MarkerTracker. A separate thread repeats:
-read a camera frame -> track_frame() -> send the position -> store the result.
-
-Why a thread in the backend and not requests from the browser: the game drops
-the signal after 0.3 s without a packet, and a browser slows the timers of a
-tab hidden behind the game window to about one per second.
-
-Parameter       Value  Why
-SEND_RATE_HZ    30     one packet every 33 ms: a 9x margin to the 0.3 s
-                       timeout, and as fast as a 30 fps camera gives frames
-STOP_TIMEOUT_S  2.0    stop() waits for the loop this long at most; one loop
-                       takes far less, the limit only prevents hanging
-
-Stopping uses threading.Event: the loop checks it every turn and also sleeps
-on it, so stop() takes effect at once. A lock protects the values read by HTTP
-requests (latest result, message, packet count). Parameters are replaced as a
-whole object, so a running loop picks up a change on its next frame.
-
-If the camera stops delivering frames (closed, unplugged, another source
-opened) or a packet cannot be sent, the loop ends by itself, closes the
-socket and keeps a message with the reason.
-
-Tests (tests/tracking/test_tracker.py, with a fake camera and a fake sender):
-idle before start, positions sent and latest result kept, stop ends the thread
-and closes the sender, changed parameters used by the running loop, self-stop
-on a camera failure with a message, restart replaces the previous run, at
-least 5 packets in 0.5 s.
-
-3.7 Tracking API
-----------------
-Module app/api/routes_tracking.py. The endpoints are thin: they read a camera
-frame or the tracker state, call app/pipeline or app/tracking and encode the
-answer. No processing is done in the web layer.
-
-Endpoint                      What it does
-GET  /api/tracking/params     current MarkerParams
-PUT  /api/tracking/params     replace the parameters (validated by Pydantic)
-POST /api/tracking/pick       {x, y}: set the HSV range from the clicked point
-POST /api/tracking/start      {port}: start the loop, packets to 127.0.0.1:port
-POST /api/tracking/stop       stop the loop
-GET  /api/tracking/status     running, port, packets sent, cell, u and v,
-                              game command, explanation, message
-GET  /api/tracking/frame      PNG, view=overlay (grid, cell, center) or mask
-
-Before the start, /frame processes one camera frame without sending it, so
-the color and min_area can be tuned first. While the loop runs, /frame and
-/status return the latest result of the loop, so the preview shows exactly
-what was sent.
-
-Port: default 5055, accepted range 1-65535 (valid UDP ports).
-Opening or closing the camera stops the tracking first.
-
-Errors with a readable message: no camera opened (404), clicked point outside
-the frame (400), invalid parameter or port (422).
-
-Tests (tests/api/test_tracking_routes.py, fake camera, a local UDP socket in
-the role of the game): default and changed parameters, invalid parameters,
-idle status, preview as overlay and mask, picking a color and the resulting
-cell and command, start delivers a real datagram, stop, invalid port, closing
-the camera stops the tracking.
-
-3.8 Marker parameters in JSON
------------------------------
-Endpoints POST /api/tracking/config/save and /load ({path}). The file holds
-the whole MarkerParams: HSV range, min_area, grid_size, mirror, pick_radius
-and pick_tolerance. config/marker_blue.json holds the defaults for the blue
-marker.
-
-app/config/params_io.py got save_model() and load_model(), which work for any
-Pydantic model; save_params() and load_params() of the image pipeline now call
-them, so both kinds of files are written, read and validated by the same code.
-A file with an invalid value is rejected with the name of the field and the
-current parameters stay unchanged (tested); a missing file gives 404.
-
-Tests: save then load gives the same parameters (module and API), invalid
-file, missing file, the shipped config/marker_blue.json is valid.
-
-3.9 Tracking panel in the interface
------------------------------------
-Frontend: components/TrackingPanel.vue, shown in the Camera tab after ticking
-"Marker tracking (game control)". It replaces the plain camera preview, so the
-camera is not read by two previews at once.
-
-- Preview of what the backend sees: the frame with the grid, the reported
-  cell and the marker center, or the binary color mask (switch "View").
-- A click on the preview picks the marker color. The click is converted to a
-  pixel of the frame with previewToImage() from roi.js (the same function as
-  for the ROI in P02) and sent to POST /api/tracking/pick.
-- Fields for the six HSV limits, the click tolerance, min_area, mirror and
-  the grid size;
-  every change is sent to the backend, which validates it.
-- Save / load of the marker parameters (default path config/marker_blue.json).
-- Port, "Start sending" / "Stop sending".
-- Status from the backend: sending or not, packets sent, game command,
-  explanation (marker center, area, cell, u and v) and the loop message.
-
-The panel refreshes 10 times per second. This affects only what the user
-sees: the packets are sent by the backend loop (3.6), also when the browser
-is hidden behind the game window. The panel contains no detection logic; the
-cell, u, v and the game command all come from the backend.
-
-==============================================================================
-4. HOW TO RUN WITH THE GAME
-==============================================================================
-
-The game binds to 127.0.0.1 only, so the backend must run on the same
-computer and outside Docker (a container has its own localhost):
-
-  wine Sygnal_08_Student.exe         (or the game started on Windows)
-  uv run fastapi dev app/main.py
-  cd frontend && npm run dev
-
-Camera -> Start -> "Marker tracking (game control)" -> click the marker ->
-"Start sending". Without the game the packets can be watched with
-  nc -u -l 127.0.0.1 5055
-
-==============================================================================
-5. TESTS
-==============================================================================
-
-uv run pytest: 395 tests pass (321 from P01-P03 unchanged, 74 new).
-cd frontend && npm run test: 13 tests pass; npm run build succeeds.
-uv run ruff check . and uv run ruff format --check . report nothing.
-
-Not yet done: a run with the real camera and the game (results, screenshots
-and the chosen HSV range for the real marker will be added here).
-
-==============================================================================
-6. LIMITATIONS
-==============================================================================
-
-- The backend in Docker cannot reach the game on 127.0.0.1.
-- One marker only: the largest blob of the chosen color. A larger object of
-  the same color in the background wins over the marker.
-- A fixed HSV range does not follow strong lighting changes; the color has to
-  be picked again.
-- Picking a noisy color lying exactly on the hue border 179/0 can be
-  inaccurate (plain median of H).
+9. NEXT STEPS
+-------------
+Next stage according to the P05 brief.
