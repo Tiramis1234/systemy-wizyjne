@@ -67,6 +67,20 @@ hsv_in_range() so that P04 and P05 use the same code.
   mask"), saving the mask as PNG on the server or downloading it, and
   save / load of the parameters as JSON. The mask is recomputed 250 ms after
   the last change and after every change of the pipeline result.
+- Image difference B - A (extra; app/core/difference.py,
+  app/pipeline/difference.py, panel "Difference B - A" under the lighting
+  comparison): A = reference, B = checked image, both stored with the
+  comparison buttons. Signed difference (float, so -1 is not lost as in
+  uint8) -> amplified view (gray 128 = no change, gain 64) -> mean in a
+  15 x 15 window (random +-1 noise cancels out, an area changed in one
+  direction stays near +-1) -> threshold +-0.5 into a "brighter" and a
+  "darker" mask -> areas under 50 px removed -> list of marks (center,
+  area, sign). The mask can be saved as PNG.
+  Test on a pair of photos (reference + sample with hidden marks,
+  1024 x 684): 5.99 % of pixels differ, largest difference 1 level
+  (invisible to the eye). Found 8 marks (~35 px circles, 847-883 px):
+  3 brighter (+1) at (66, 175), (205, 588), (319, 317) and 5 darker (-1)
+  at (466, 645), (572, 519), (695, 292), (833, 371), (976, 129).
 
 4. PARAMETERS
 -------------
@@ -201,6 +215,7 @@ adaptive; two masks per segmentation with every step and its share of
 object pixels shown; ROI by dragging on the mask; mask download; JSON
 configs of the segmentation; segmentation of the pipeline result, so P03
 corrections can prepare the image.
+Image difference B - A that finds marks hidden by +-1 changes (see 3.).
 
 8. PROBLEMS
 -----------
