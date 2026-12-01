@@ -15,6 +15,7 @@ import InterpolationPanel from './components/InterpolationPanel.vue'
 import MessageBar from './components/MessageBar.vue'
 import PipelineSteps from './components/PipelineSteps.vue'
 import ResultControls from './components/ResultControls.vue'
+import SegmentationPanel from './components/SegmentationPanel.vue'
 import ToneControls from './components/ToneControls.vue'
 import VideoControls from './components/VideoControls.vue'
 
@@ -232,6 +233,13 @@ onMounted(() =>
       />
     </div>
     <PipelineSteps :input="inputInfo" :steps="steps" />
+
+    <SegmentationPanel
+      :disabled="!inputInfo"
+      :result-version="resultVersion"
+      @error="showError"
+      @info="showInfo"
+    />
 
     <ChannelPanel
       :disabled="!inputInfo"

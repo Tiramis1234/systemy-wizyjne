@@ -184,3 +184,33 @@ export function channelImageUrl(source, channel, version) {
 export async function getHistograms() {
   return (await request('/api/histograms')).json()
 }
+
+// Segmentation of the current result (P05).
+export function applySegmentation(params) {
+  return postJson('/api/segmentation/apply', params)
+}
+
+export async function getSegmentationParams() {
+  return (await request('/api/segmentation/params')).json()
+}
+
+// kind: 'mask' (binary 0/255) or 'masked' (the result with the mask applied).
+export function segmentationImageUrl(kind, version) {
+  return `/api/segmentation/${kind}?v=${version}`
+}
+
+export function saveMask(path) {
+  return postJson('/api/segmentation/mask/save', { path })
+}
+
+export function maskDownloadUrl() {
+  return '/api/segmentation/mask/download'
+}
+
+export function saveSegmentationConfig(path) {
+  return postJson('/api/segmentation/config/save', { path })
+}
+
+export function loadSegmentationConfig(path) {
+  return postJson('/api/segmentation/config/load', { path })
+}
