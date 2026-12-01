@@ -29,3 +29,15 @@ hsv_in_range() so that P04 and P05 use the same code.
     returned and shown,
   * adaptive: cv2.adaptiveThreshold, mean or gaussian neighborhood, with
     adjustable block size (odd, >= 3) and constant C.
+- HSV segmentation: cv2.inRange on the HSV image (hsv_in_range() in
+  app/core/marker.py, shared with P04). Hue is circular (0 and 179 are both
+  red), so when h_min > h_max (e.g. 170..10 for red) two masks are made,
+  h_min..179 and 0..h_max, and joined with OR.
+- Mask logic (app/core/segmentation.py): AND / OR of two masks
+  (cv2.bitwise_and / bitwise_or), NOT (cv2.bitwise_not), and restriction
+  to an ROI rectangle: AND with a mask that is 255 only inside the ROI, so
+  the mask keeps the size of the image (unlike cropping).
+- Masked image: cv2.bitwise_and(image, image, mask=mask) - the object
+  pixels with their colors, black elsewhere.
+- Mask quality against a reference mask: IoU, precision, recall
+  (compare_masks()), used in the lighting comparison.
