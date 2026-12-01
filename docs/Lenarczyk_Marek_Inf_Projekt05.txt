@@ -1,0 +1,31 @@
+MACHINE VISION SYSTEMS - PROJECT STAGE P05
+Author: Marek Lenarczyk
+Group: 5
+Stage: P05 - image segmentation and masks
+
+1. GOAL
+-------
+Extract chosen objects from the background as a binary mask (255 = object,
+0 = background), show the mask and the image with the mask applied, and
+compare the methods under two lightings: bazowy.png (even light) and
+cien.png (light gradient, dark on the left).
+
+2. PROGRESS SINCE P04
+---------------------
+Everything from P01-P04 still works and its tests still pass. New: a
+segmentation module in the backend (app/core/segmentation.py,
+app/pipeline/segmentation.py) and a segmentation panel in the frontend.
+The HSV range mask from P04 (marker tracking) was moved to its own function
+hsv_in_range() so that P04 and P05 use the same code.
+
+3. WHAT I DID
+-------------
+- Thresholding (app/core/segmentation.py), on the grayscale image
+  (Y = 0.299 R + 0.587 G + 0.114 B):
+  * manual: cv2.threshold with a threshold set by the user, BINARY or
+    BINARY_INV (the "invert" option; objects darker than the background
+    need it),
+  * Otsu: cv2.threshold with THRESH_OTSU; the computed threshold is
+    returned and shown,
+  * adaptive: cv2.adaptiveThreshold, mean or gaussian neighborhood, with
+    adjustable block size (odd, >= 3) and constant C.
