@@ -16,12 +16,8 @@ from app.core.operations import to_grayscale
 BGR = tuple[int, int, int]
 
 
-def crop(image: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray:
-    """Cut out the rectangle with top-left corner (x, y), in image pixels.
-
-    The ROI must lie entirely inside the image: silently clipping it would give
-    a result of a different size than the user asked for.
-    """
+def check_roi(image: np.ndarray, x: int, y: int, width: int, height: int) -> None:
+    """The ROI must be non-empty and lie entirely inside the image."""
     if width < 1 or height < 1:
         raise InvalidRoiError(f"ROI is empty: {width} x {height} px. Select a larger area.")
     image_height, image_width = image.shape[:2]
@@ -30,6 +26,15 @@ def crop(image: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarr
             f"ROI x={x}, y={y}, {width} x {height} px goes outside the image "
             f"({image_width} x {image_height} px)."
         )
+
+
+def crop(image: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray:
+    """Cut out the rectangle with top-left corner (x, y), in image pixels.
+
+    The ROI must lie entirely inside the image: silently clipping it would give
+    a result of a different size than the user asked for.
+    """
+    check_roi(image, x, y, width, height)
     # Slicing gives a view into the input; the copy makes the result independent.
     return image[y : y + height, x : x + width].copy()
 

@@ -9,12 +9,14 @@ first. "invert" swaps the two classes: objects darker than the background need
 it, because cv2.THRESH_BINARY marks the bright pixels.
 """
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 import cv2
 import numpy as np
 
 from app.core.errors import InvalidParameterError
+from app.core.geometry import check_roi
 from app.core.image_types import require_uint8
 from app.core.operations import to_grayscale
 
@@ -82,4 +84,84 @@ def threshold_adaptive(
         )
     return cv2.adaptiveThreshold(
         gray, MASK_ON, ADAPTIVE_FLAGS[method], binary_type(invert), block_size, c
+    )
+
+
+# --- mask logic, ROI and the masked image -------------------------------------------
+
+
+class MaskOperation(StrEnum):
+    AND = "and"  # object only where both masks say so: narrows the result
+    OR = "or"  # object where either mask says so: joins two results
+
+
+def check_same_size(first: np.ndarray, second: np.ndarray) -> None:
+    if first.shape[:2] != second.shape[:2]:
+        raise InvalidParameterError(
+            f"Masks must have the same size, got {first.shape[1]} x {first.shape[0]} "
+            f"and {second.shape[1]} x {second.shape[0]} px."
+        )
+
+
+def combine_masks(first: np.ndarray, second: np.ndarray, operation: MaskOperation) -> np.ndarray:
+    """Pixel by pixel: AND = both 255, OR = at least one 255."""
+    check_same_size(first, second)
+    if operation == MaskOperation.AND:
+        return cv2.bitwise_and(first, second)
+    return cv2.bitwise_or(first, second)
+
+
+def invert_mask(mask: np.ndarray) -> np.ndarray:
+    """NOT: 255 -> 0 and 0 -> 255, so the background becomes the object."""
+    return cv2.bitwise_not(mask)
+
+
+def restrict_to_roi(mask: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray:
+    """Clear the mask outside the rectangle; the mask keeps its size.
+
+    Done as AND with a mask that is 255 only inside the ROI, so the result can
+    still be laid over the full image (unlike cropping).
+    """
+    check_roi(mask, x, y, width, height)
+    roi_mask = np.zeros_like(mask)
+    roi_mask[y : y + height, x : x + width] = MASK_ON
+    return cv2.bitwise_and(mask, roi_mask)
+
+
+def apply_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """The image where the mask is 255, black elsewhere: what the mask extracted."""
+    check_same_size(image, mask)
+    # bitwise_and of the image with itself is the image; mask= limits it to the object.
+    return cv2.bitwise_and(image, image, mask=mask)
+
+
+def mask_percent(mask: np.ndarray) -> float:
+    """Share of object pixels in the mask, in percent."""
+    return 100 * np.count_nonzero(mask) / mask.size
+
+
+@dataclass(frozen=True)
+class MaskScores:
+    """How well a mask matches a reference mask (all values 0-1, 1 = perfect)."""
+
+    iou: float  # overlap / union: penalizes both missed and extra pixels
+    precision: float  # share of the found pixels that are really the object
+    recall: float  # share of the object that was found
+
+
+def ratio(part: int, whole: int) -> float:
+    # An empty denominator (nothing found / empty reference) counts as 0.
+    return part / whole if whole else 0.0
+
+
+def compare_masks(found: np.ndarray, reference: np.ndarray) -> MaskScores:
+    check_same_size(found, reference)
+    found_on = found > 0
+    reference_on = reference > 0
+    overlap = int(np.count_nonzero(found_on & reference_on))
+    union = int(np.count_nonzero(found_on | reference_on))
+    return MaskScores(
+        iou=ratio(overlap, union),
+        precision=ratio(overlap, int(np.count_nonzero(found_on))),
+        recall=ratio(overlap, int(np.count_nonzero(reference_on))),
     )
