@@ -58,6 +58,15 @@ hsv_in_range() so that P04 and P05 use the same code.
   stops being binary. The saved file is one channel with values 0 and 255.
 - A new result (new image, pipeline change, reset) clears the old mask, so
   a mask never belongs to a different image than the one shown.
+- Frontend (frontend/src/components/SegmentationPanel.vue, MaskControls.vue):
+  method of each mask with its own controls (threshold slider and invert,
+  computed Otsu threshold, block size / C / mean or gaussian, six HSV
+  fields), optional second mask with AND / OR, NOT, ROI as numbers or by
+  dragging on the mask, previews of the mask and of the masked result, the
+  list of steps with the share of object pixels after each ("why this
+  mask"), saving the mask as PNG on the server or downloading it, and
+  save / load of the parameters as JSON. The mask is recomputed 250 ms after
+  the last change and after every change of the pipeline result.
 
 4. PARAMETERS
 -------------
