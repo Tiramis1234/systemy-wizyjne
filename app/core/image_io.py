@@ -80,3 +80,14 @@ def save_image(image: np.ndarray, path: Path) -> None:
         path.write_bytes(data)
     except (ImageEncodeError, OSError) as error:
         raise ImageSaveError(f"Could not save {path}: {error}") from error
+
+
+def save_mask(mask: np.ndarray, path: Path) -> None:
+    """Save a binary mask; PNG only, because it is lossless.
+
+    JPG compression would add gray values around the edges, so the saved file
+    would no longer be a 0/255 mask.
+    """
+    if path.suffix.lower() != ".png":
+        raise ImageSaveError(f"A mask is saved only as PNG (lossless), got '{path.suffix}'.")
+    save_image(mask, path)

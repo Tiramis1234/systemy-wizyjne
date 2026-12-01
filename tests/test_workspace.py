@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 
+from app.core.errors import InvalidRoiError
 from app.core.geometry import FlipMode, QuarterTurn
 from app.core.operations import Operation
-from app.pipeline.image_pipeline import PipelineParams
+from app.pipeline.image_pipeline import PipelineParams, Roi
+from app.pipeline.segmentation import SegmentationParams
 from app.workspace import Workspace
 
 
@@ -94,3 +96,33 @@ def test_new_input_restores_default_params() -> None:
     workspace.set_input(make_color_image())
 
     assert workspace.params == PipelineParams()
+
+
+def test_segmentation_runs_on_the_result_and_is_cleared_by_a_new_result() -> None:
+    workspace = Workspace()
+    image = np.full((10, 20, 3), 200, dtype=np.uint8)
+    image[2:8, 2:8] = 30  # dark square
+    workspace.set_input(image)
+    workspace.apply_pipeline(PipelineParams(flip=FlipMode.HORIZONTAL))
+
+    result = workspace.apply_segmentation(SegmentationParams())
+
+    # The square was flipped to the right side, so segmentation saw the result.
+    assert result.mask[5, 15] == 255
+    assert result.mask[5, 5] == 0
+    assert workspace.segmentation_params == SegmentationParams()
+
+    workspace.apply_pipeline(PipelineParams())
+    with pytest.raises(LookupError):
+        workspace.require_segmentation()
+
+
+def test_segmentation_failure_keeps_the_previous_mask() -> None:
+    workspace = Workspace()
+    workspace.set_input(np.full((10, 20, 3), 200, dtype=np.uint8))
+    first = workspace.apply_segmentation(SegmentationParams())
+
+    with pytest.raises(InvalidRoiError):
+        workspace.apply_segmentation(SegmentationParams(roi=Roi(x=50, y=0, width=5, height=5)))
+
+    assert workspace.require_segmentation() is first

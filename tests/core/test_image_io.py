@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from app.core.errors import ImageDecodeError, ImageLoadError, ImageSaveError
-from app.core.image_io import decode_image, encode_image, load_image, save_image
+from app.core.image_io import decode_image, encode_image, load_image, save_image, save_mask
 
 
 def make_color_image() -> np.ndarray:
@@ -123,3 +123,21 @@ def test_save_onto_a_directory_raises_save_error(tmp_path: Path) -> None:
 
     with pytest.raises(ImageSaveError):
         save_image(make_color_image(), target)
+
+
+def test_save_mask_writes_a_one_channel_png_with_exact_values(tmp_path: Path) -> None:
+    mask = np.zeros((4, 6), dtype=np.uint8)
+    mask[1:3, 2:5] = 255
+    path = tmp_path / "mask.png"
+
+    save_mask(mask, path)
+
+    loaded = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    assert loaded.ndim == 2
+    np.testing.assert_array_equal(loaded, mask)
+
+
+def test_save_mask_refuses_jpg(tmp_path: Path) -> None:
+    # JPG compression would add gray values at the edges: the mask is no longer binary.
+    with pytest.raises(ImageSaveError, match="PNG"):
+        save_mask(np.zeros((4, 4), dtype=np.uint8), tmp_path / "mask.jpg")

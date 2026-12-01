@@ -15,6 +15,7 @@ from app.api import (
     routes_histogram,
     routes_image,
     routes_pipeline,
+    routes_segmentation,
     routes_tracking,
     routes_video,
     routes_workspace,
@@ -52,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_histogram.router)
     app.include_router(routes_image.router)
     app.include_router(routes_pipeline.router)
+    app.include_router(routes_segmentation.router)
     app.include_router(routes_tracking.router)
     app.include_router(routes_video.router)
     app.include_router(routes_workspace.router)
