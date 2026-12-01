@@ -2,3 +2,5 @@ Nagranie syntetyczne MJPEG AVI, 640x360, 15 klatek/s, 195 klatek. Kamera nieruch
 siatka_linie.png: obraz syntetyczny 640x420 RGB (paczka P02). Siatka i cienkie linie służą do porównania interpolacji. figury.png z tej paczki jest identyczny z obraz_testowy.png, więc nie został skopiowany.
 
 bazowy.png, ciemny.png, cien.png (paczka P03): ta sama scena syntetyczna w trzech wariantach oświetlenia, 640x420 RGB. Służą do porównania korekcji tonalnej i wyrównania histogramu.
+
+Paczka P05 (dane_segmentacji.zip): bazowy.png i cien.png są identyczne z plikami z paczki P03, więc nie zostały skopiowane ponownie. Opis: "Wyodrębnij wskazane kolorowe obiekty. Dane nie zawierają gotowych masek wynikowych."

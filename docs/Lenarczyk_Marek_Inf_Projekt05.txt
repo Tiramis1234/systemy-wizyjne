@@ -77,7 +77,7 @@ manual threshold   128          middle of 0-255, a neutral starting point
 adaptive block     201 px       must be larger than the objects (the ring is
                                 176 px wide): inside a flat area larger than
                                 the block the pixel equals its local mean and
-                                is lost. Block 51: IoU 0.74 / 0.72, 101: 0.96 /
+                                is lost. Block 51: IoU 0.71 / 0.66, 101: 0.96 /
                                 0.93, 201: 1.00 / 1.00 (bazowy / cien, mean,
                                 C 10)
 adaptive C         10           object must be darker than the local mean by
@@ -88,3 +88,142 @@ HSV (default)      H 100-140,   the P04 marker defaults (blue); configs below
                    S 80+, V 50+ use their own ranges
 mask operation     OR           a second mask usually adds what the first
                                 one missed
+
+Configurations used in the comparison (config/, JSON, loadable in the app):
+Config                    Settings                              Target
+segment_manual            manual 128, inverted                  all objects
+segment_manual_cien       manual 78, inverted (CHANGED for      all objects
+                          cien: middle of the 76-80 gap between
+                          objects <= 75 and background >= 81)
+segment_otsu              Otsu, inverted                        all objects
+segment_adaptive          adaptive mean, block 201, C 10, inv.  all objects
+segment_hsv_colored       HSV H 0-179, S 100-255, V 50-255      colored objects
+segment_hsv_red           HSV H 170-179 OR 0-10, S 100+, V 50+  red square
+segment_hsv_red_narrow    HSV H 170-10, S 145+, V 145+ (tuned   red square
+                          only on bazowy: red there is V 205)
+segment_gray_objects      adaptive (as above) AND NOT HSV       gray objects
+                          colored (as above)
+HSV limits: background S = 8-13, gray objects S = 0, colored objects
+S >= 179, so S >= 100 separates colored from gray with a wide margin.
+V >= 50: the darkest colored pixel in cien is V 77; below 50 the hue of a
+pixel is noise.
+
+5. COMPARISON OF TWO LIGHTINGS
+------------------------------
+Data: bazowy.png (even light) and cien.png (the same scene, light gradient:
+background V from 81 on the left to 234 on the right), 640 x 420. The data
+has no ready masks, so reference masks were built from bazowy.png: it has
+exactly 6 colors, so "not the background color" (all objects), "S >= 100"
+(colored objects) and "exact red value" (red square) are exact masks. cien
+has the same geometry, so the same references are valid for it.
+Command: uv run python scripts/compare_segmentation.py
+
+Image   Config                  Reference      Otsu  Mask %    IoU  Prec. Recall
+bazowy  segment_manual          objects           -   27.98  1.000  1.000  1.000
+bazowy  segment_manual_cien     objects           -   12.96  0.463  1.000  0.463
+bazowy  segment_otsu            objects          97   27.98  1.000  1.000  1.000
+bazowy  segment_adaptive        objects           -   27.98  1.000  1.000  1.000
+bazowy  segment_hsv_colored     colored           -   15.02  1.000  1.000  1.000
+bazowy  segment_hsv_red         red               -    5.41  1.000  1.000  1.000
+bazowy  segment_hsv_red_narrow  red               -    5.41  1.000  1.000  1.000
+bazowy  segment_gray_objects    gray objects      -   12.96  1.000  1.000  1.000
+cien    segment_manual          objects           -   48.18  0.581  0.581  1.000
+cien    segment_manual_cien     objects           -   27.98  1.000  1.000  1.000
+cien    segment_otsu            objects         125   46.68  0.599  0.599  1.000
+cien    segment_adaptive        objects           -   27.98  1.000  1.000  1.000
+cien    segment_hsv_colored     colored           -   15.02  1.000  1.000  1.000
+cien    segment_hsv_red         red               -    5.41  1.000  1.000  1.000
+cien    segment_hsv_red_narrow  red               -    0.00  0.000  0.000  0.000
+cien    segment_gray_objects    gray objects      -   12.96  1.000  1.000  1.000
+
+IoU = overlap / union (1 = perfect), precision = share of the found pixels
+that are the object, recall = share of the object that was found.
+
+Common or changed parameters:
+- Adaptive threshold: COMMON. The same parameters give IoU 1.00 under both
+  lightings, because the threshold follows the local background.
+- HSV (colored objects, red 170-10): COMMON. The gradient changes mostly V;
+  H stays the same and S changes by a few levels, so a range with a low V
+  limit works under both lightings.
+- Manual threshold: CHANGED. 128 works on bazowy (any value 100-232) but
+  on cien gives IoU 0.58: the dark left part of the background is below
+  128. Only 75-80 works on cien (78 chosen), and 78 fails on bazowy (IoU
+  0.46: there the red and green objects have brightness 84-97). No single
+  threshold works for both.
+- Otsu: no parameter to change, and it cannot be fixed: on cien it chooses
+  125 (bazowy: 97); the histogram has no two clear peaks any more.
+- HSV with a narrow V range tuned on bazowy (V >= 145): finds nothing on
+  cien (red in the shadow has V 80-107). The V limit must be kept low.
+
+Correct mask: adaptive threshold on cien.png, IoU 1.00
+(assets/p05_correct_adaptive_cien.png); HSV red on cien.png, IoU 1.00
+(assets/p05_hsv_red_cien.png).
+Failure: Otsu on cien.png, IoU 0.60, precision 0.60 - the whole dark left
+part of the background (to x of about 200) is marked as object, because one
+threshold (125) is used for the whole image (assets/p05_failure_otsu_cien.png).
+
+Own image: TODO - waiting for the photo; it will be processed with
+segment_hsv_colored / segment_adaptive and described here (no reference
+mask, so the result is judged visually).
+
+6. TESTS
+--------
+- uv run pytest: 445 tests pass (50 new for P05: thresholds, Otsu value,
+  adaptive under a gradient, odd block size check, AND / OR / NOT, ROI,
+  masked image, IoU / precision / recall, the runner with the red wrap-
+  around, mask PNG saving, API endpoints with TestClient). Synthetic images
+  (np.full + drawn rectangles) with known expected masks.
+- npm run test: 13 tests pass, npm run build OK. ruff: no errors.
+- Manual check: backend run with uvicorn, cien.png loaded, HSV red OR
+  adaptive + ROI applied through the API, mask saved and read back as one
+  channel with values 0 / 255.
+
+Screenshots (assets/ in the ZIP, made by
+uv run python scripts/make_segmentation_assets.py; each shows input | mask |
+masked image with the IoU in the caption):
+- assets/p05_correct_adaptive_cien.png - correct mask: adaptive threshold on
+  the shaded scene, all five objects, IoU 1.00.
+- assets/p05_failure_otsu_cien.png - failure: Otsu on the shaded scene, the
+  dark left background is taken as object, IoU 0.60.
+- assets/p05_hsv_red_cien.png - HSV range through 0 (170-179 OR 0-10) finds
+  only the red square in the shadow, IoU 1.00.
+
+7. MINIMUM VS. EXTRAS
+---------------------
+Minimum: manual threshold with invert, Otsu with its threshold shown,
+adaptive threshold (block size, C), HSV inRange with the hue range through
+0 as two joined masks, AND / OR / NOT, ROI restriction, mask and masked
+image previews, mask saved as PNG, comparison of two lightings with common
+vs changed parameters, a correct mask and a failure case.
+Extras: numeric evaluation against reference masks (IoU, precision,
+recall) with a script that repeats the whole table; mean / gaussian
+adaptive; two masks per segmentation with every step and its share of
+object pixels shown; ROI by dragging on the mask; mask download; JSON
+configs of the segmentation; segmentation of the pipeline result, so P03
+corrections can prepare the image.
+
+8. PROBLEMS
+-----------
+- Adaptive threshold with a small block (51) lost the inside of large flat
+  objects (IoU 0.71): there the pixel equals its local mean. Solution: a
+  block larger than the objects (201).
+- A default of "inverted" for every mask turned the HSV mask inside out;
+  only the first mask is inverted by default now, a plain mask is not.
+- Missing: tests for the frontend panel, the comparison script and the
+  segment_*.json configs (to be added).
+
+9. LIMITATIONS
+--------------
+- The synthetic red is exactly H = 0, so on this scene 0-10 alone would
+  also work; the range through 0 matters for real red objects, whose hue
+  spreads over 170-179 and 0-10.
+- The adaptive threshold needs the block size matched to the object size;
+  a much larger object, or one touching the edge, needs a new value.
+- No morphology (opening / closing) yet: noise in a real photo stays in the
+  mask.
+- Reference masks exist only for the synthetic scene.
+
+10. NEXT STEPS
+--------------
+Morphological cleaning of the mask and contour analysis of the extracted
+objects (count, area, position) for the inspection decision.

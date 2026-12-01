@@ -43,6 +43,17 @@ on the preview to pick its color → "Start sending". The frame is divided into 
 
 Without the game, the packets can be watched with `nc -u -l 127.0.0.1 5055`.
 
+## Segmentation (P05)
+
+Panel "Segmentation (mask of the result)" below the result: manual / Otsu /
+adaptive threshold or HSV range, a second mask with AND / OR, NOT, ROI, mask
+saved as PNG. Configurations: `config/segment_*.json`.
+
+```bash
+uv run python scripts/compare_segmentation.py       # bazowy vs cien table (IoU, precision, recall)
+uv run python scripts/make_segmentation_assets.py   # P05 illustrations in assets/
+```
+
 Stage ZIP: `scripts/make_zip.sh 01` creates `Lenarczyk_Marek_Inf_Projekt01.zip` from the last commit.
 
 ## Schedule
