@@ -83,6 +83,11 @@ class Workspace:
         self.difference = None
         return snapshot
 
+    def set_snapshot(self, name: str, image: np.ndarray) -> None:
+        """Store an image under a name directly (e.g. a reference loaded from a file)."""
+        self.snapshots[name] = image.copy()
+        self.difference = None
+
     def require_snapshot(self, name: str) -> np.ndarray:
         if name not in self.snapshots:
             raise LookupError(f"Nothing stored as {name} yet.")

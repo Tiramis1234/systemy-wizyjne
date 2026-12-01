@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 
 from app.core.difference import (
     Blob,
+    DifferenceFilter,
     amplify,
+    filter_difference,
     find_blobs,
-    local_mean,
     remove_small,
     sign_masks,
     signed_difference,
@@ -27,9 +28,13 @@ class DifferenceParams(BaseModel):
     # so differences of 1 and 2 levels are still told apart. Up to 127: then
     # already +-1 fills the whole 0-255 range.
     gain: float = Field(default=64, gt=0, le=127)
-    # 15 px: much more than one noise pixel (random +-1 averages out over 225
-    # pixels) and less than a searched mark (the sample marks are ~35 px wide),
-    # so a mark keeps its shape. At most 101: wider merges neighboring marks.
+    # Median: the noise is made of isolated changed pixels (~6 %), which a median
+    # removes completely; box / gaussian only spread it (88 % / 99.99 % of
+    # pixels stay non-zero on the sample pair, median: 1 %, only the marks).
+    filter: DifferenceFilter = DifferenceFilter.MEDIAN
+    # 15 px: much more than one noise pixel and less than a searched mark (the
+    # sample marks are ~35 px wide), so a mark keeps its shape. Odd: the window
+    # needs a center pixel. At most 101: wider merges neighboring marks.
     window: int = Field(default=15, ge=1, le=101)
     # 0.5: more than half of the window changed in the same direction. Random
     # noise stays near 0, a mark where nearly every pixel changed is near 1.
@@ -46,7 +51,8 @@ class SignedBlob:
 
 @dataclass
 class DifferenceResult:
-    amplified: np.ndarray  # gray 128 = no change
+    raw: np.ndarray  # amplified difference before filtering, gray 128 = no change
+    filtered: np.ndarray  # the same after the filter
     mask: np.ndarray  # changed areas, both directions
     overlay: np.ndarray  # B with brighter areas green and darker ones red
     changed_percent: float  # share of pixels that differ at all
@@ -70,11 +76,18 @@ def draw_overlay(image: np.ndarray, brighter: np.ndarray, darker: np.ndarray) ->
     return cv2.addWeighted(colored, OVERLAY_OPACITY, base, 1 - OVERLAY_OPACITY, 0)
 
 
+# Below this a filtered difference counts as zero (float rounding of box / gaussian).
+NO_CHANGE_LIMIT = 0.01
+
+
+def nonzero_percent(values: np.ndarray) -> float:
+    return mask_percent(np.abs(values) >= NO_CHANGE_LIMIT)
+
+
 def run_difference(a: np.ndarray, b: np.ndarray, params: DifferenceParams) -> DifferenceResult:
     difference = signed_difference(a, b)
-    changed = np.where(difference != 0, 255, 0).astype(np.uint8)
-    mean = local_mean(difference, params.window)
-    brighter, darker = sign_masks(mean, params.threshold)
+    filtered = filter_difference(difference, params.filter, params.window)
+    brighter, darker = sign_masks(filtered, params.threshold)
     brighter = remove_small(brighter, params.min_area)
     darker = remove_small(darker, params.min_area)
 
@@ -82,22 +95,28 @@ def run_difference(a: np.ndarray, b: np.ndarray, params: DifferenceParams) -> Di
     blobs += [SignedBlob(blob, -1) for blob in find_blobs(darker, params.min_area)]
     blobs.sort(key=lambda signed: signed.blob.x)
 
+    lower = int(np.count_nonzero(difference < 0))
+    higher = int(np.count_nonzero(difference > 0))
     largest = float(np.abs(difference).max())
+    window = f"{params.window} x {params.window}"
     steps = [
-        f"B - A per pixel: {mask_percent(changed):.2f} % of pixels differ, "
-        f"largest difference {largest:g} levels",
-        f"amplified x{params.gain:g} around gray 128 (darker = B darker)",
-        f"mean in a {params.window} x {params.window} window: random +-1 cancels out",
+        f"gray(B) - gray(A) per pixel: {lower} pixels darker, {higher} brighter, "
+        f"{difference.size - lower - higher} equal; largest difference {largest:g} levels",
+        f"before the filter: {nonzero_percent(difference):.2f} % of pixels changed, "
+        f"spread over the whole image (amplified x{params.gain:g} around gray 128)",
+        f"after the {params.filter.value} filter {window}: "
+        f"{nonzero_percent(filtered):.2f} % of pixels still changed",
         f"threshold +-{params.threshold:g}: {mask_percent(brighter):.2f} % brighter, "
         f"{mask_percent(darker):.2f} % darker (areas under {params.min_area} px removed)",
         f"{len(blobs)} marks found: {sum(s.sign > 0 for s in blobs)} brighter, "
         f"{sum(s.sign < 0 for s in blobs)} darker",
     ]
     return DifferenceResult(
-        amplified=amplify(difference, params.gain),
+        raw=amplify(difference, params.gain),
+        filtered=amplify(filtered, params.gain),
         mask=combine_masks(brighter, darker, MaskOperation.OR),
         overlay=draw_overlay(b, brighter, darker),
-        changed_percent=mask_percent(changed),
+        changed_percent=nonzero_percent(difference),
         blobs=blobs,
         steps=steps,
     )

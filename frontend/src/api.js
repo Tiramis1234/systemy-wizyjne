@@ -224,11 +224,35 @@ export function computeDifference(params) {
   return postJson('/api/compare/difference', params)
 }
 
-// view: 'amplified' | 'mask' | 'overlay'
+// view: 'raw' | 'filtered' | 'mask' | 'overlay'
 export function differenceImageUrl(view, version) {
   return `/api/compare/difference/${view}?v=${version}`
 }
 
 export function saveDifferenceMask(path) {
   return postJson('/api/compare/difference/mask/save', { path })
+}
+
+// Reference (A) and sample (B) loaded straight from a file.
+export function loadSlot(slot, path) {
+  return postJson(`/api/compare/${slot}/load`, { path })
+}
+
+export async function uploadSlot(slot, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return (await request(`/api/compare/${slot}/upload`, { method: 'POST', body: form })).json()
+}
+
+export function slotGrayUrl(slot, version) {
+  return `/api/compare/${slot}/gray?v=${version}`
+}
+
+export async function getGrayHistograms() {
+  return (await request('/api/compare/histograms')).json()
+}
+
+// Gray values of A, B and B - A in a (2 * radius + 1) square around (x, y).
+export async function probePoint(x, y, radius) {
+  return (await request(`/api/compare/probe?x=${x}&y=${y}&radius=${radius}`)).json()
 }

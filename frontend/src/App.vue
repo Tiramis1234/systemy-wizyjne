@@ -264,7 +264,7 @@ onMounted(() =>
     />
 
     <ComparePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
-    <DifferencePanel :disabled="!inputInfo" @error="showError" @info="showInfo" />
+    <DifferencePanel @error="showError" @info="showInfo" />
   </main>
 </template>
 
