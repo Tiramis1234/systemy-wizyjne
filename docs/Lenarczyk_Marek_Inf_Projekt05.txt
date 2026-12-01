@@ -67,20 +67,36 @@ hsv_in_range() so that P04 and P05 use the same code.
   mask"), saving the mask as PNG on the server or downloading it, and
   save / load of the parameters as JSON. The mask is recomputed 250 ms after
   the last change and after every change of the pipeline result.
-- Image difference B - A (extra; app/core/difference.py,
-  app/pipeline/difference.py, panel "Difference B - A" under the lighting
-  comparison): A = reference, B = checked image, both stored with the
-  comparison buttons. Signed difference (float, so -1 is not lost as in
-  uint8) -> amplified view (gray 128 = no change, gain 64) -> mean in a
-  15 x 15 window (random +-1 noise cancels out, an area changed in one
-  direction stays near +-1) -> threshold +-0.5 into a "brighter" and a
-  "darker" mask -> areas under 50 px removed -> list of marks (center,
-  area, sign). The mask can be saved as PNG.
-  Test on a pair of photos (reference + sample with hidden marks,
-  1024 x 684): 5.99 % of pixels differ, largest difference 1 level
-  (invisible to the eye). Found 8 marks (~35 px circles, 847-883 px):
-  3 brighter (+1) at (66, 175), (205, 588), (319, 317) and 5 darker (-1)
-  at (466, 645), (572, 519), (695, 292), (833, 371), (976, 129).
+- Reference vs sample analysis (extra; app/core/difference.py,
+  app/pipeline/difference.py, panel "Reference vs sample"): two images
+  that look the same, compared in four steps.
+  1. Both loaded straight from files (A = reference, B = sample) and shown
+     side by side, in color or grayscale (Y = 0.299 R + 0.587 G + 0.114 B).
+  2. Gray histograms of both (256 bins, percent of pixels) on one vertical
+     scale, with mean / std and how they differ.
+  3. Gray values of A, B and B - A in a 5 x 5 square at a clicked point.
+  4. Difference gray(B) - gray(A) (float, so -1 is not lost as in uint8),
+     shown before and after a filter (median, box or gaussian), then
+     threshold +-0.5 into "brighter" / "darker" masks, areas under 50 px
+     removed, list of marks (center, area, sign); mask saved as PNG.
+  Result on the pair referencja.png / probka_107677.png (1024 x 684):
+  - Histograms look the same (mean 110.114 vs 110.111, std 47.418 vs
+    47.411) but are NOT identical: 242 of 256 gray levels differ, at most
+    by 0.011 % of pixels (gray level 99), 0.24 % of pixels changed level.
+  - Pixel values: 21999 pixels darker by 1, 19924 brighter by 1, 658493
+    equal; the largest difference is 1 level (invisible to the eye). E.g.
+    around (66, 175) nearly every pixel of B is A + 1.
+  - Filter: before it 5.99 % of pixels changed, scattered over the whole
+    image as noise, with the marks only faintly denser areas. Median
+    15 x 15 removes isolated changed pixels completely (they never reach
+    the middle value of the window): after it 1.01 % changed, only the
+    marks. Box / gaussian only spread the noise (88 % / 99.99 % non-zero),
+    so median was chosen.
+  - Found 8 hidden circles (~35 px, 847-883 px): 3 brighter (+1) at
+    (66, 175), (205, 588), (319, 317) and 5 darker (-1) at (466, 645),
+    (572, 519), (695, 292), (833, 371), (976, 129). Conclusion: the sample
+    is not the original - it was edited by +-1 level, with random noise
+    added to hide the marks; this is why both files should be kept.
 
 4. PARAMETERS
 -------------
@@ -215,7 +231,8 @@ adaptive; two masks per segmentation with every step and its share of
 object pixels shown; ROI by dragging on the mask; mask download; JSON
 configs of the segmentation; segmentation of the pipeline result, so P03
 corrections can prepare the image.
-Image difference B - A that finds marks hidden by +-1 changes (see 3.).
+Reference vs sample analysis: histograms on one scale, point probe,
+difference before / after a median filter, hidden marks found (see 3.).
 
 8. PROBLEMS
 -----------
