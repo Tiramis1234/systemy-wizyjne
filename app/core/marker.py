@@ -105,9 +105,14 @@ def range_from_sample(
     )
 
 
-def segment_marker(image: np.ndarray, hsv_range: HsvRange) -> np.ndarray:
-    """Binary mask (uint8): 255 where the pixel color is inside the range, else 0."""
-    hsv = to_hsv(image, "Marker segmentation")
+def hsv_in_range(image: np.ndarray, hsv_range: HsvRange) -> np.ndarray:
+    """Binary mask (uint8): 255 where the pixel color is inside the range, else 0.
+
+    Hue is circular: when h_min > h_max the range passes through 0 (e.g. red,
+    170..10). cv2.inRange cannot express that, so two masks are made, one for
+    h_min..179 and one for 0..h_max, and joined with OR.
+    """
+    hsv = to_hsv(image, "HSV segmentation")
 
     def in_hue_range(h_min: int, h_max: int) -> np.ndarray:
         lower = (h_min, hsv_range.s_min, hsv_range.v_min)
@@ -115,12 +120,13 @@ def segment_marker(image: np.ndarray, hsv_range: HsvRange) -> np.ndarray:
         return cv2.inRange(hsv, lower, upper)
 
     if hsv_range.h_min <= hsv_range.h_max:
-        mask = in_hue_range(hsv_range.h_min, hsv_range.h_max)
-    else:
-        # The range passes through 0: two pieces, joined with OR.
-        mask = cv2.bitwise_or(
-            in_hue_range(hsv_range.h_min, HUE_MAX), in_hue_range(0, hsv_range.h_max)
-        )
+        return in_hue_range(hsv_range.h_min, hsv_range.h_max)
+    return cv2.bitwise_or(in_hue_range(hsv_range.h_min, HUE_MAX), in_hue_range(0, hsv_range.h_max))
+
+
+def segment_marker(image: np.ndarray, hsv_range: HsvRange) -> np.ndarray:
+    """Mask of the marker color with small noise blobs removed."""
+    mask = hsv_in_range(image, hsv_range)
 
     # Opening = erosion then dilation: small blobs disappear in the erosion and
     # do not come back; larger ones are restored to (almost) their original shape.

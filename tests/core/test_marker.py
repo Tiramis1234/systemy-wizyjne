@@ -7,6 +7,7 @@ from app.core.marker import (
     HsvRange,
     HsvTolerance,
     find_marker,
+    hsv_in_range,
     range_from_sample,
     segment_marker,
 )
@@ -163,3 +164,23 @@ def test_pick_outside_the_image_is_an_error(x: int, y: int) -> None:
 
     with pytest.raises(InvalidParameterError, match="outside"):
         range_from_sample(image, x=x, y=y, radius=2, tolerance=TOLERANCE)
+
+
+def test_hsv_in_range_keeps_small_blobs_that_the_marker_opening_removes() -> None:
+    # A 3 px blob is a valid part of the range; only segment_marker cleans it away.
+    image = frame_with_circle((40, 30), 1, BLUE)
+
+    assert hsv_in_range(image, BLUE_RANGE)[30, 40] == 255
+    assert segment_marker(image, BLUE_RANGE).max() == 0
+
+
+def test_hsv_in_range_joins_the_two_pieces_of_a_wrapped_hue_range() -> None:
+    image = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
+    image[:, :40] = RED  # H = 0
+    image[:, 40:80] = cv2.cvtColor(np.uint8([[[175, 255, 255]]]), cv2.COLOR_HSV2BGR)[0, 0]
+
+    mask = hsv_in_range(image, RED_RANGE)
+
+    assert mask[60, 20] == 255  # the 0-10 piece
+    assert mask[60, 60] == 255  # the 170-179 piece
+    assert mask[60, 120] == 0  # black: V = 0
