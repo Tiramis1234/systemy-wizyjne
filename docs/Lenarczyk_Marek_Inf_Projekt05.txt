@@ -41,3 +41,33 @@ hsv_in_range() so that P04 and P05 use the same code.
   pixels with their colors, black elsewhere.
 - Mask quality against a reference mask: IoU, precision, recall
   (compare_masks()), used in the lighting comparison.
+- Segmentation runner (app/pipeline/segmentation.py): first mask ->
+  optional second mask joined with AND / OR -> NOT of the result ->
+  restriction to the ROI. Each mask has its own method and parameters and
+  can be inverted on its own. The result lists every step with the share
+  of object pixels after it, and the Otsu threshold(s). Segmentation runs on
+  the pipeline result, so the P02 geometry and P03 tone correction / CLAHE
+  can prepare the image first.
+  Example: "dark objects (Otsu, inverted) AND NOT red (HSV 170..10,
+  inverted)" leaves only the gray objects.
+
+4. PARAMETERS
+-------------
+Parameter          Default      Why
+first mask         Otsu,        needs no value from the user; the sample
+                   inverted     scenes have dark objects on a light background
+manual threshold   128          middle of 0-255, a neutral starting point
+adaptive block     201 px       must be larger than the objects (the ring is
+                                176 px wide): inside a flat area larger than
+                                the block the pixel equals its local mean and
+                                is lost. Block 51: IoU 0.74 / 0.72, 101: 0.96 /
+                                0.93, 201: 1.00 / 1.00 (bazowy / cien, mean,
+                                C 10)
+adaptive C         10           object must be darker than the local mean by
+                                more than 10 levels (ignores small noise)
+adaptive method    mean         every neighbor counts the same; gaussian with
+                                C 10 gave IoU 0.96 on cien (needs C 5)
+HSV (default)      H 100-140,   the P04 marker defaults (blue); configs below
+                   S 80+, V 50+ use their own ranges
+mask operation     OR           a second mask usually adds what the first
+                                one missed
