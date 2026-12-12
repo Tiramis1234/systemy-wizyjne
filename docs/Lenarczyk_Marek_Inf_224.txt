@@ -1,0 +1,44 @@
+DWA ZDJECIA - ANALIZA MATERIALU DOWODOWEGO
+Author: Marek Lenarczyk
+Group: 5
+Sample: probka_107677.png (reference: referencja.png), 1024 x 684 px
+Hidden number: 224  (8 hidden marks, read as bits: see 3.)
+
+1. RESULT
+---------
+The two photos look the same but they are not. The sample differs from the
+reference by exactly +-1 gray level in 8 round areas (~35 px wide), hidden
+in weak noise. The witness probably noticed that the sample is an edited
+copy, so both files must be kept.
+
+2. WHAT THE PHOTOS SHOW (application: panel "Reference vs sample")
+------------------------------------------------------------------
+- Gray histograms on one scale: nearly identical (mean 110.114 vs 110.111,
+  std 47.418 vs 47.411), but 242 of 256 gray levels differ a little, so the
+  images are not the same pixel for pixel.
+- Per pixel gray(B) - gray(A): only -1, 0 and +1 occur. 21999 pixels are
+  darker by 1, 19924 brighter by 1, 658493 equal. A change of 1 level is
+  invisible to the eye.
+- Before filtering, 5.99 % of pixels changed, scattered over the whole
+  image like noise; the marks are only slightly denser areas.
+- Median filter 15 x 15 on the difference: isolated changed pixels never
+  reach the middle value of the window and disappear, areas where nearly
+  every pixel changed in the same direction stay. Box and gaussian filters
+  only spread the noise, so median was chosen. After it 1.01 % of pixels
+  remain: the 8 marks.
+
+3. HOW 224 IS READ
+------------------
+Marks from left to right (x, y): (66,175) +1, (205,588) +1, (319,317) +1,
+(466,645) -1, (572,519) -1, (695,292) -1, (833,371) -1, (976,129) -1.
+Brighter = 1, darker = 0: 11100000 binary = 224. This reading is my
+assumption (the task does not give a rule); the plain count of marks is 8.
+
+4. RUN AND FILES
+----------------
+uv sync; uv run fastapi dev app/main.py; cd frontend && npm install &&
+npm run dev. Tests: uv run pytest. Dependencies: pyproject.toml, uv.lock.
+Test data: data/samples/referencja.png, probka_107677.png.
+Illustration: assets/p05_difference_median.png (difference before the
+filter | after median 15 x 15 | marks on the sample).
+Full description of the methods and parameters: docs/Lenarczyk_Marek_Inf_Projekt05.txt.
